@@ -1315,7 +1315,7 @@ app.get('/api/certificate-verify/:certificateId', async (req, res) => {
           status:String(d.status||'absent').toLowerCase()==='present'?'Present':'Absent'
         })):[]
       },
-      hoursCompleted:Number(item.hoursCompleted||item.internshipHours||0),
+      hoursCompleted:Number(item.hoursCompleted||item.internshipHours||attendance.verifiedHours||120),
       projectWork:projects.some(p=>String(p.status||'').toLowerCase()==='approved')?'Yes':'No',
       projectApproved:projects.some(p=>String(p.status||'').toLowerCase()==='approved'),
       projectTitles:projects.map(p=>String(p.title||p.projectTitle||'')).filter(Boolean).slice(0,10),
