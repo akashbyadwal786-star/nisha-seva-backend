@@ -1693,11 +1693,12 @@ function addRecordSearch(title, count){
     <div id="searchCount" class="small" style="margin-top:6px">${Number(count)||0} Record</div>
   </div>`;
 }
+function normalizeRecordSearchText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('en-IN').replace(/\s+/g,' ').trim();}
 function filterVisibleRecords(query){
-  const q=String(query||'').trim().toLocaleLowerCase('en-IN');
+  const q=normalizeRecordSearchText(query);
   const cards=[...document.querySelectorAll('#content .item')];
   let shown=0;
-  cards.forEach(el=>{const match=!q||el.innerText.toLocaleLowerCase('en-IN').includes(q);el.style.display=match?'':'none';if(match)shown++;});
+  cards.forEach(el=>{const text=normalizeRecordSearchText(el.innerText);const match=!q||text.includes(q);el.style.display=match?'':'none';if(match)shown++;});
   const label=document.getElementById('searchCount');
   if(label)label.textContent=`${shown} / ${cards.length} Record दिख रहे हैं`;
 }
@@ -2946,6 +2947,17 @@ function internshipProjectPanel(x){
  }
  return `<section class="internship-project-review"><h4>📁 STUDENT PROJECT REVIEW · ${projects.length} submission(s) · ${approved.length} approved · ${pending.length} pending · ${rejected.length} rejected</h4>${body}</section>`;
 }
+let internshipPhotoEditRotation=0, internshipPhotoEditImage=null, internshipPhotoEditId=null;
+function editInternshipPhoto(id){
+ const record=internshipCache[id];if(!record){alert('Student record नहीं मिला');return;}
+ const old=document.getElementById('internshipPhotoEditModal');if(old)old.remove();
+ internshipPhotoEditRotation=0;internshipPhotoEditImage=null;internshipPhotoEditId=id;
+ document.body.insertAdjacentHTML('beforeend',`<div class="modal" id="internshipPhotoEditModal"><div class="modalbox" style="max-width:720px"><div class="row"><h2>📷 Student Photo Editor</h2><button class="muted" onclick="document.getElementById('internshipPhotoEditModal').remove()">✕ Close</button></div><p>Photo चुनें, rotate करें और preview के बाद save करें। फोटो को 4:5 portrait crop में सेव किया जाएगा।</p><input type="file" id="internshipPhotoFile" accept="image/jpeg,image/png,image/webp"><div style="display:flex;gap:12px;flex-wrap:wrap;margin:12px 0"><button type="button" class="muted" onclick="rotateInternshipPhoto(-90)">↶ Rotate</button><button type="button" class="muted" onclick="rotateInternshipPhoto(90)">↷ Rotate</button></div><canvas id="internshipPhotoCanvas" style="display:block;max-width:100%;width:300px;max-height:420px;border:1px solid #ccc;border-radius:12px;background:#f4f4f4"></canvas><div id="internshipPhotoMsg" class="small" style="margin:10px 0"></div><div class="actions"><button class="primary" onclick="saveInternshipEditedPhoto()">💾 Save Photo</button><button class="muted" onclick="document.getElementById('internshipPhotoEditModal').remove()">Cancel</button></div></div></div>`);
+ document.getElementById('internshipPhotoFile').addEventListener('change',ev=>{const f=ev.target.files?.[0];if(!f)return;if(!/^image\/(jpeg|png|webp)$/i.test(f.type)){alert('JPG, PNG या WEBP फोटो चुनें');return;}if(f.size>8*1024*1024){alert('फोटो 8 MB से कम रखें');return;}const img=new Image();img.onload=()=>{internshipPhotoEditImage=img;internshipPhotoEditRotation=0;drawInternshipPhotoPreview();};img.onerror=()=>alert('Photo file खुल नहीं पाई');img.src=URL.createObjectURL(f);});
+}
+function rotateInternshipPhoto(degrees){if(!internshipPhotoEditImage){alert('पहले फोटो चुनें');return;}internshipPhotoEditRotation=(internshipPhotoEditRotation+degrees)%360;drawInternshipPhotoPreview();}
+function drawInternshipPhotoPreview(){const c=document.getElementById('internshipPhotoCanvas');if(!c||!internshipPhotoEditImage)return;const ctx=c.getContext('2d');const img=internshipPhotoEditImage;const rotated=Math.abs(internshipPhotoEditRotation)%180===90;const w=rotated?img.height:img.width,h=rotated?img.width:img.height;c.width=w;c.height=h;ctx.save();ctx.translate(w/2,h/2);ctx.rotate(internshipPhotoEditRotation*Math.PI/180);ctx.drawImage(img,-img.width/2,-img.height/2);ctx.restore();document.getElementById('internshipPhotoMsg').textContent='Preview तैयार है — Save करने पर फोटो रिकॉर्ड में अपडेट होगी।';}
+async function saveInternshipEditedPhoto(){if(!internshipPhotoEditImage){alert('पहले नई फोटो चुनें');return;}const src=document.getElementById('internshipPhotoCanvas');const out=document.createElement('canvas');out.width=600;out.height=750;const ctx=out.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);const ratio=Math.max(out.width/src.width,out.height/src.height),dw=src.width*ratio,dh=src.height*ratio;ctx.drawImage(src,(out.width-dw)/2,(out.height-dh)/2,dw,dh);const data=out.toDataURL('image/jpeg',.82);const msg=document.getElementById('internshipPhotoMsg');msg.textContent='Saving...';try{const result=await api('/api/internships/'+encodeURIComponent(internshipPhotoEditId)+'/photo',{method:'PUT',body:JSON.stringify({photo:data})});const record=internshipCache[internshipPhotoEditId]||{};record.studentPhoto=result.photo||data;internshipCache[internshipPhotoEditId]=record;internshipPhotoRequestCache.delete(String(internshipPhotoEditId));refreshInternshipCard(internshipPhotoEditId);document.getElementById('internshipPhotoEditModal')?.remove();alert('Student photo अपडेट हो गई।');}catch(e){msg.textContent='Save failed: '+(e.message||e);}}
 function internshipPhotoValue(record){
  let photo=record.studentPhoto||record.studentPhotoUrl||record.photoUrl||record.photoDataUrl||record.passportPhoto||record.profilePhoto||record.profileImage||record.uploadedPhoto||record.photo||record.imageUrl||record.image||record.picture||record.studentImage||record.student_photo||record.student_photo_url||record.profile_picture||'';
  if(photo&&typeof photo==='object')photo=photo.dataUrl||photo.dataURL||photo.url||photo.src||photo.preview||photo.publicUrl||photo.public_url||photo.downloadUrl||photo.fileUrl||photo.file_url||photo.path||'';
@@ -3008,7 +3020,7 @@ function internshipCard(x){
  </div>`;
  const interests=Array.isArray(x.interests)?x.interests.join(', '):(x.interests||'-');
  const studentPhoto=internshipPhotoValue(x);
- const photoMarkup=studentPhoto?`<div style="display:flex;align-items:center;gap:14px;margin:10px 0 14px"><img src="${esc(studentPhoto)}" alt="Student Photo" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.textContent='Photo load नहीं हुई — uploaded photo URL जाँचें';" style="width:92px;height:112px;object-fit:cover;border-radius:12px;border:2px solid #d9a441;background:#f4f7fb"><span class="small">Student Photo</span></div>`:`<div class="small" style="margin:10px 0">Student Photo: form record में photo URL/data उपलब्ध नहीं है।</div>`;
+ const photoMarkup=studentPhoto?`<div style="display:flex;align-items:center;gap:14px;margin:10px 0 14px"><img src="${esc(studentPhoto)}" alt="Student Photo" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.textContent='Photo load नहीं हुई — uploaded photo URL जाँचें';" style="width:92px;height:112px;object-fit:cover;border-radius:12px;border:2px solid #d9a441;background:#f4f7fb"><span class="small">Student Photo</span></div><button class="wf-edit" onclick="editInternshipPhoto(${Number(x.id)})">📷 Edit / Replace Student Photo</button>`:`<div class="small" style="margin:10px 0">Student Photo: form record में photo URL/data उपलब्ध नहीं है।</div><button class="wf-edit" onclick="editInternshipPhoto(${Number(x.id)})">📷 Add Student Photo</button>`;
  return `<div class="item internship-workflow-card" data-internship-id="${Number(x.id)}">
   <div class="row"><div><h3 style="margin:0 0 6px">${esc(x.studentName||x.name||'Student')}</h3><span class="status ${cls}">${esc(status.toUpperCase())}</span></div><span class="status ${hasApprovedProject?'active':'pending'}">PROJECT ${hasApprovedProject?'APPROVED':'PENDING'}</span></div>
   ${photoMarkup}
