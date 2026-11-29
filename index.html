@@ -2635,68 +2635,30 @@ html,body{background:#f8faf7!important;color:#17211b!important}
 </style>
 <script id="nsf-requested-refresh-script">
 (function(){
-  function setupForms(){
-    if(document.getElementById('nsfFormsPage'))return;
-    const specs=[
-      {id:'volunteer',title:'Volunteer Form',icon:'🤝',sub:'Volunteer Registration'},
-      {id:'apply',title:'Membership Form',icon:'👥',sub:'Become a Member'},
-      {id:'internship',title:'Internship Form',icon:'🎓',sub:'Student Internship'},
-      {id:'contactform',title:'Contact Form',icon:'✉️',sub:'Send an Enquiry'}
-    ];
-    const page=document.createElement('section');page.id='nsfFormsPage';page.className='nsf-request-forms';
-    page.innerHTML='<div class="wrap"><div class="nsf-forms-heading"><h2>Application Forms</h2></div><div class="nsf-form-menu" role="list"></div></div>';
-    const menu=page.querySelector('.nsf-form-menu');
-    const overlay=document.createElement('div');overlay.className='nsf-form-overlay';overlay.id='nsfFormOverlay';overlay.setAttribute('aria-hidden','true');
-    overlay.innerHTML='<div class="nsf-form-dialog" role="dialog" aria-modal="true" aria-labelledby="nsfFormDialogTitle"><div class="nsf-form-dialog-head"><h3 id="nsfFormDialogTitle">Application Form</h3><button type="button" class="nsf-form-close" aria-label="Close form">×</button></div><div class="nsf-form-dialog-body"></div></div>';
-    document.body.appendChild(overlay);
-    const dialogBody=overlay.querySelector('.nsf-form-dialog-body'),closeBtn=overlay.querySelector('.nsf-form-close');
-    function closeForm(){
-      overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');document.body.classList.remove('nsf-form-open');
-      menu.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
-      dialogBody.querySelectorAll('.nsf-form-panel').forEach(p=>p.classList.remove('active'));
-    }
-    function openForm(spec,button){
-      const panel=dialogBody.querySelector('[data-form-panel="'+spec.id+'"]');if(!panel)return;
-      dialogBody.querySelectorAll('.nsf-form-panel').forEach(p=>p.classList.remove('active'));
-      panel.classList.add('active');overlay.querySelector('#nsfFormDialogTitle').textContent=spec.title;
-      overlay.classList.add('open');overlay.setAttribute('aria-hidden','false');document.body.classList.add('nsf-form-open');
-      menu.querySelectorAll('button').forEach(b=>b.classList.remove('active'));button.classList.add('active');closeBtn.focus();
-    }
-    specs.forEach(spec=>{
-      const oldSection=document.getElementById(spec.id);if(!oldSection)return;
-      const content=oldSection.querySelector('.wrap')||oldSection;
-      const panel=document.createElement('section');panel.className='nsf-form-panel';panel.dataset.formPanel=spec.id;
-      while(content.firstChild){
-        const child=content.firstChild;
-        if(child.nodeType===1&&(child.classList.contains('vol-banner')||child.classList.contains('sec-head'))){child.remove();continue;}
-        panel.appendChild(child);
-      }
-      dialogBody.appendChild(panel);oldSection.remove();
-      const card=document.createElement('article');card.className='nsf-form-menu-card';
-      card.innerHTML='<div class="nsf-form-menu-icon" aria-hidden="true">'+spec.icon+'</div><div class="nsf-form-menu-copy"><h3>'+spec.title+'</h3><span>'+spec.sub+'</span></div><span class="nsf-form-menu-arrow" aria-hidden="true">↗</span>';
-      const button=document.createElement('button');button.type='button';button.className='nsf-form-open-button';button.setAttribute('aria-label','Open '+spec.title);button.textContent='Open Form';
-      button.addEventListener('click',()=>openForm(spec,button));card.appendChild(button);menu.appendChild(card);
-    });
-    closeBtn.addEventListener('click',closeForm);overlay.addEventListener('click',ev=>{if(ev.target===overlay)closeForm();});
-    document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&overlay.classList.contains('open'))closeForm();});
-    ['volunteerHub','memberHub','internshipHub','contactHub','volunteerModal','memberModal','internshipModal','contactModal'].forEach(id=>document.getElementById(id)?.remove());
-    const anchor=document.getElementById('donors')||document.querySelector('main')?.lastElementChild;
-    if(anchor?.parentNode)anchor.parentNode.insertBefore(page,anchor);
-    const nav=document.querySelector('nav.links');
-    if(nav&&!nav.querySelector('a[href="#nsfFormsPage"]')){const link=document.createElement('a');link.href='#nsfFormsPage';link.textContent='Application Forms';nav.appendChild(link);}
-    const mobile=document.getElementById('mobilemenu');
-    if(mobile&&!mobile.querySelector('a[href="#nsfFormsPage"]')){const link=document.createElement('a');link.href='#nsfFormsPage';link.textContent='Application Forms';mobile.appendChild(link);}
-    document.querySelectorAll('a[href="#page-two-banner"],a[href="#community-help"]').forEach(link=>link.remove());
-  }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setupForms,{once:true});else setupForms();
+ function setupForms(){
+  if(document.getElementById('nsfFormsPage')) return;
+  const specs=[
+   {title:'Volunteer Form',sub:'Volunteer Registration',icon:'🤝',modal:'volunteerModal'},
+   {title:'Membership Form',sub:'Become a Member',icon:'👥',modal:'memberModal'},
+   {title:'Student Internship',sub:'Student Internship Application',icon:'🎓',modal:'internshipModal'},
+   {title:'Contact Form',sub:'Send an Enquiry',icon:'✉️',modal:'contactModal'}
+  ];
+  const page=document.createElement('section');page.id='nsfFormsPage';page.className='nsf-request-forms';
+  page.innerHTML='<div class="wrap"><div class="nsf-forms-heading"><h2>Application Forms</h2><p>Choose a form. You can also open each form separately from the main menu.</p></div><div class="nsf-form-menu" role="list"></div></div>';
+  const menu=page.querySelector('.nsf-form-menu');
+  specs.forEach(spec=>{const card=document.createElement('article');card.className='nsf-form-menu-card';card.innerHTML='<div class="nsf-form-menu-icon">'+spec.icon+'</div><div class="nsf-form-menu-copy"><h3>'+spec.title+'</h3><span>'+spec.sub+'</span></div>';const btn=document.createElement('button');btn.type='button';btn.className='nsf-form-open-button';btn.textContent='Open Form';btn.setAttribute('data-open-modal',spec.modal);btn.addEventListener('click',()=>{const modal=document.getElementById(spec.modal);if(modal){modal.classList.add('is-open');document.body.classList.add('nsf-modal-lock');}});card.appendChild(btn);menu.appendChild(card);});
+  const anchor=document.getElementById('donors')||document.querySelector('main')?.lastElementChild;if(anchor?.parentNode)anchor.parentNode.insertBefore(page,anchor);
+  const nav=document.querySelector('nav.links');if(nav&&!nav.querySelector('a[href="#nsfFormsPage"]')){const a=document.createElement('a');a.href='#nsfFormsPage';a.textContent='Application Forms';nav.appendChild(a);}
+  const mobile=document.getElementById('mobilemenu');if(mobile&&!mobile.querySelector('a[href="#nsfFormsPage"]')){const a=document.createElement('a');a.href='#nsfFormsPage';a.textContent='Application Forms';mobile.appendChild(a);}
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setupForms,{once:true});else setupForms();
 })();
 </script>
 
 <script id="nsf-independent-menu-navigation">
 (function(){
-// Ensure top-level Volunteer, Membership and Contact navigation scroll to their standalone sections rather than opening application modal dialogs.
-const targets={'#volunteer':'volunteer','#apply':'apply','#contactform':'contactform'};
-document.addEventListener('click',function(ev){const a=ev.target.closest('nav.links a, #mobilemenu a, a[data-nav-section]');if(!a)return;const href=a.getAttribute('href')||a.getAttribute('data-nav-section');if(!targets[href])return;const section=document.getElementById(targets[href]);if(!section)return;ev.preventDefault();ev.stopImmediatePropagation();section.scrollIntoView({behavior:'smooth',block:'start'});history.replaceState(null,'',href);},true);
+ const mapping={'#volunteer':'volunteerModal','#apply':'memberModal','#contactform':'contactModal','#internship':'internshipModal'};
+ document.addEventListener('click',function(ev){const a=ev.target.closest('nav.links a, #mobilemenu a, a[data-nav-section]');if(!a)return;const href=a.getAttribute('href')||a.getAttribute('data-nav-section');const id=mapping[href];if(!id)return;const modal=document.getElementById(id);if(!modal)return;ev.preventDefault();ev.stopImmediatePropagation();modal.classList.add('is-open');document.body.classList.add('nsf-modal-lock');},true);
 })();
 </script>
 </body></html>
