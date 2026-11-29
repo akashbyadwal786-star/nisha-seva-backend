@@ -1922,6 +1922,36 @@ function nsfGetStudentPhoto(data) {
   return null;
 }
 
+app.put('/api/internships/:id/photo', requireAdmin, async (req, res) => {
+  try {
+    await internshipTableReady;
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid application ID.' });
+    const result = await pool.query('SELECT data FROM internships WHERE id=$1 LIMIT 1', [id]);
+    if (!result.rows.length) return res.status(404).json({ error: 'Application not found.' });
+
+    // Accept the photo payload names used by older and newer Admin Panel versions.
+    let photo = req.body?.photo ?? req.body?.studentPhoto ?? req.body?.photoUrl ?? req.body?.image ?? req.body?.imageUrl ?? req.body?.photoDataUrl;
+    if (photo && typeof photo === 'object') photo = photo.dataUrl || photo.dataURL || photo.url || photo.src || photo.preview || photo.publicUrl || null;
+    if (typeof photo !== 'string') return res.status(400).json({ error: 'A photo data URL or HTTPS photo URL is required.' });
+    photo = photo.trim();
+    const validDataUrl = /^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(photo);
+    const validHttps = /^https:\/\/[^\s]+$/i.test(photo);
+    if (!validDataUrl && !validHttps) return res.status(400).json({ error: 'Unsupported photo format. Use JPG, PNG or WEBP.' });
+    if (photo.length > 7 * 1024 * 1024) return res.status(413).json({ error: 'Photo is too large (max 5 MB).' });
+
+    const current = result.rows[0].data || {};
+    const updated = { ...current, photo, studentPhoto: photo, photoUrl: photo };
+    await pool.query('UPDATE internships SET data=$1::jsonb WHERE id=$2', [JSON.stringify(updated), id]);
+    nsfClearAdminListCache();
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ ok: true, success: true, id, photo, studentPhoto: photo });
+  } catch (error) {
+    console.error('PUT /api/internships/:id/photo:', error);
+    return res.status(500).json({ error: 'Edited student photo could not be saved.' });
+  }
+});
+
 app.get('/api/internships/:id/photo', requireAdmin, async (req, res) => {
   try {
     await internshipTableReady;
