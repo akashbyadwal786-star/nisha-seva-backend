@@ -2661,7 +2661,24 @@ html,body{background:#f8faf7!important;color:#17211b!important}
  document.addEventListener('click',function(ev){const a=ev.target.closest('nav.links a, #mobilemenu a, a[data-nav-section]');if(!a)return;const href=a.getAttribute('href')||a.getAttribute('data-nav-section');const id=mapping[href];if(!id)return;const modal=document.getElementById(id);if(!modal)return;ev.preventDefault();ev.stopImmediatePropagation();modal.classList.add('is-open');document.body.classList.add('nsf-modal-lock');},true);
 })();
 </script>
-</body></html>
+</body>
+<style id="nsf-forms-open-fix">
+/* Ensure legacy form sections become visible inside their popup */
+.nsf-modal.is-open .nsf-modal-section{display:block!important}
+.nsf-modal.is-open{display:flex!important}
+.nsf-modal-section[hidden]{display:block!important}
+</style>
+<script id="nsf-forms-open-fix-js">
+(function(){
+ const routes={'#volunteer':'volunteerModal','#volform':'volunteerModal','#apply':'memberModal','#contactform':'contactModal','#internship':'internshipModal'};
+ function launch(id,target){const modal=document.getElementById(id);if(!modal)return false;modal.classList.add('is-open');modal.setAttribute('aria-hidden','false');document.body.classList.add('nsf-modal-lock');modal.querySelectorAll('.nsf-modal-section').forEach(s=>s.style.setProperty('display','block','important'));setTimeout(()=>{let el=target==='project'?document.getElementById('projectSubmitForm'):target==='application'?document.getElementById('internshipForm'):id==='volunteerModal'?document.getElementById('volForm'):id==='memberModal'?document.getElementById('memberForm'):id==='contactModal'?document.getElementById('contactFormEl'):null;if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},120);return true;}
+ document.addEventListener('click',function(e){const btn=e.target.closest('[data-open-modal],.nsf-form-open-button,[data-form-modal],.nsf-form-menu-card');if(btn){let id=btn.getAttribute('data-open-modal')||btn.getAttribute('data-form-modal');if(!id){const txt=(btn.innerText||'').toLowerCase();id=txt.includes('volunteer')?'volunteerModal':txt.includes('member')?'memberModal':txt.includes('intern')||txt.includes('student')?'internshipModal':txt.includes('contact')?'contactModal':null;}if(id&&launch(id,btn.getAttribute('data-internship-target'))){e.preventDefault();e.stopImmediatePropagation();return;}}
+ const a=e.target.closest('nav.links a,#mobilemenu a,a[data-nav-section]');if(a){const href=a.getAttribute('href')||a.getAttribute('data-nav-section');const id=routes[href];if(id&&launch(id,id==='internshipModal'?'application':null)){e.preventDefault();e.stopImmediatePropagation();return;}}
+ },true);
+ document.addEventListener('click',function(e){const c=e.target.closest('[data-close-modal]');if(c){const m=document.getElementById(c.getAttribute('data-close-modal'));if(m){m.classList.remove('is-open');m.setAttribute('aria-hidden','true');if(!document.querySelector('.nsf-modal.is-open'))document.body.classList.remove('nsf-modal-lock');}}},true);
+})();
+</script>
+</html>
 
 <style id="nsf-mobile-forms-payment-v3">
 /* Application form selector: only the four launch cards are visible on the page */
