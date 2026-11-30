@@ -20,7 +20,7 @@ var TYPES=[
  {k:'certificate',label:'Membership Certificate',icon:'🏅'},
  {k:'receipt',label:'Receipt',icon:'🧾'}
 ];
-var DSG_CSS='.sac-dsg{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}.sac-ds{border:2px solid var(--sline);border-radius:12px;padding:6px;background:#fff;cursor:pointer;text-align:left;min-width:0}.sac-ds[aria-pressed=true]{border-color:var(--sa);box-shadow:0 0 0 2px var(--sa)}.sac-ds canvas{display:block;width:100%;height:auto;border-radius:6px;border:1px solid #e3e8ee;margin-bottom:6px;background:#fff}.sac-ds b{font-size:.78rem;display:block;overflow-wrap:anywhere}@media(max-width:560px){.sac-dsg{grid-template-columns:repeat(2,minmax(0,1fr))}}';
+var DSG_CSS='.sac-ta{min-height:150px;line-height:1.5}.sac select{cursor:pointer}'+'.sac-dsg{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}.sac-ds{border:2px solid var(--sline);border-radius:12px;padding:6px;background:#fff;cursor:pointer;text-align:left;min-width:0}.sac-ds[aria-pressed=true]{border-color:var(--sa);box-shadow:0 0 0 2px var(--sa)}.sac-ds canvas{display:block;width:100%;height:auto;border-radius:6px;border:1px solid #e3e8ee;margin-bottom:6px;background:#fff}.sac-ds b{font-size:.78rem;display:block;overflow-wrap:anywhere}@media(max-width:560px){.sac-dsg{grid-template-columns:repeat(2,minmax(0,1fr))}}';
 var ORG_FALLBACK={name:'Nisha Seva Foundation',cin:'',regNo:'',phone:'',email:'',address:''};
 var SERIF='Georgia, "Times New Roman", serif', SANS='"Segoe UI", Roboto, Arial, sans-serif';
 
@@ -163,6 +163,7 @@ function mount(root, ctx){
     return [{w:210,h:297,draw:receipt,name:'receipt'}];
   }
   function R_(){ // current resource bundle
+    if(S.free)return S.free.R();
     var d=S.issued,snap=d?d.snapshot:draftSnap();
     return {t:theme(),D:designFor(S.type),org:S.org,snap:snap,doc:d,draft:!d,A:S.A||{},photo:S.photoImg,qr:S.qrImg||null};
   }
@@ -356,7 +357,7 @@ function mount(root, ctx){
     else if(D.nl==='dots'){for(i=-nw/2;i<=nw/2;i+=3*k){c.beginPath();c.arc(cx+i,ny,.45*k,0,7);c.fill()}}
     else{c.fillRect(cx-nw/2,ny,nw,.6*k)}
     /* body */
-    c.fillStyle=P.t;ft(c,D.f.b,4.8,k);para(c,tx.body(s,R.org),(X0+6)*k,pos.bodyY*k,(X1-X0-12)*k,7*k,'center');
+    c.fillStyle=P.t;ft(c,D.f.b,D.bfs||4.8,k);para(c,tx.body(s,R.org),(X0+6)*k,pos.bodyY*k,(X1-X0-12)*k,(D.blh||7)*k,'center');
     /* footer */
     var fx=(lay==='side'?X0+4:X0+4)*k;
     c.textAlign='left';c.fillStyle=P.t;ft(c,D.f.b,3.2,k);c.fillText('Certificate No.: '+(R.doc?R.doc.docNo:'(after issue)'),fx,167*k);c.fillText('Date of issue: '+fmtDate(R.doc?R.doc.issuedAt:todayISO()),fx,172.5*k);
@@ -748,7 +749,7 @@ function mount(root, ctx){
   });
   function confirmInline(btn,text){
     if(btn.getAttribute('data-armed')==='1')return true;
-    btn.setAttribute('data-armed','1');btn.textContent='Tap again: '+text.split('?')[0]+'?';setTimeout(function(){if(btn.isConnected){btn.removeAttribute('data-armed');draw()}},4000);return false;
+    btn.setAttribute('data-armed','1');btn.textContent='Tap again: '+text.split('?')[0]+'?';setTimeout(function(){if(btn.isConnected){btn.removeAttribute('data-armed');(S.free&&S.free.draw?S.free.draw():draw())}},4000);return false;
   }
   root.addEventListener('input',function(ev){
     var t=ev.target,f=t.getAttribute('data-f');
@@ -767,6 +768,245 @@ function mount(root, ctx){
   });
   root.addEventListener('change',function(ev){var t=ev.target;if(t.getAttribute('data-p')==='mode'){S.pay.mode=t.value;paintPreview()}});
 
+  /* ===================== FREE DOCUMENTS: official NGO letters (10 types x 10 designs) + internship certificates (10 designs) ===================== */
+  function fv(f,k,d){var v=f[k];return (v!==undefined&&v!==null&&String(v).trim()!=='')?String(v).trim():(d===undefined?'':d)}
+  function fd8(v){return v?fmtDate(v):''}
+  var LT=[
+   {k:'experience',n:'Experience Letter',title:'EXPERIENCE LETTER',F:[['person','Person name *'],['role','Role / position *'],['from','From','date'],['to','To','date'],['work','Work done','textarea']],
+    subj:function(f){return 'Experience certificate — '+fv(f,'person','Name')},
+    body:function(f,o){return 'To whom it may concern,\n\nThis is to certify that '+fv(f,'person','the person')+' has worked with '+o+' as '+fv(f,'role','Volunteer')+(f.from?' from '+fd8(f.from):'')+(f.to?' to '+fd8(f.to):' till date')+'.'+(f.work?' During this period they were engaged in '+fv(f,'work')+'.':'')+'\n\nTheir conduct, sincerity and dedication towards our mission were found to be commendable. We wish them every success in future endeavours.'}},
+   {k:'noc',n:'No Objection Certificate (NOC)',title:'NO OBJECTION CERTIFICATE',F:[['person','Person name *'],['role','Role / membership'],['purpose','Purpose (what the Foundation has no objection to) *','textarea']],
+    subj:function(f){return 'No Objection Certificate — '+fv(f,'person','Name')},
+    body:function(f,o){return 'To whom it may concern,\n\nThis is to certify that '+fv(f,'person','the person')+(f.role?' ('+fv(f,'role')+')':'')+' is associated with '+o+'. The Foundation has no objection to '+fv(f,'purpose','the stated purpose')+'.\n\nThis certificate is issued on the request of the concerned person for the above purpose only and carries no financial or legal liability for the Foundation.'}},
+   {k:'recommend',n:'Recommendation Letter',title:'LETTER OF RECOMMENDATION',F:[['person','Person name *'],['role','Role / position'],['from','Associated since','date'],['strengths','Strengths / achievements','textarea']],
+    subj:function(f){return 'Letter of recommendation — '+fv(f,'person','Name')},
+    body:function(f,o){return 'To whom it may concern,\n\nIt is my pleasure to recommend '+fv(f,'person','the person')+', who has been associated with '+o+(f.role?' as '+fv(f,'role'):'')+(f.from?' since '+fd8(f.from):'')+'.\n\n'+(f.strengths?'They have demonstrated '+fv(f,'strengths')+'. ':'')+'They are hardworking, reliable and committed to community service. I am confident they will contribute positively to any institution that engages them.\n\nI wholeheartedly recommend them.'}},
+   {k:'invite',n:'Event Invitation Letter',title:'INVITATION',F:[['eventName','Event name *'],['eventDate','Event date','date'],['eventTime','Time (e.g. 10:00 AM)'],['venue','Venue *'],['note','Special note (optional)','textarea']],
+    subj:function(f){return 'Invitation to '+fv(f,'eventName','our event')},
+    body:function(f,o){return 'Dear '+fv(f,'toName','Sir/Madam')+',\n\nOn behalf of '+o+', we cordially invite you to '+fv(f,'eventName','our event')+(f.eventDate?' on '+fd8(f.eventDate):'')+(f.eventTime?' at '+fv(f,'eventTime'):'')+(f.venue?' at '+fv(f,'venue'):'')+'.\n\n'+(f.note?fv(f,'note')+' ':'')+'Your gracious presence will encourage our volunteers and add great value to the occasion.\n\nWe look forward to welcoming you.'}},
+   {k:'thanks',n:'Thank-You / Appreciation Letter',title:'LETTER OF APPRECIATION',F:[['reason','What are you thanking for? *','textarea'],['eventName','Event / project (optional)']],
+    subj:function(f){return 'Thank you for your support'+(f.eventName?' — '+fv(f,'eventName'):'')},
+    body:function(f,o){return 'Dear '+fv(f,'toName','Sir/Madam')+',\n\nOn behalf of '+o+', we express our heartfelt gratitude for '+fv(f,'reason','your generous support')+(f.eventName?' during '+fv(f,'eventName'):'')+'.\n\nYour contribution has helped us serve the community better and inspires our volunteers to do more. We sincerely appreciate your kindness and hope to continue our association in the future.'}},
+   {k:'appeal',n:'Donation Appeal Letter',title:'APPEAL FOR SUPPORT',F:[['purpose','Purpose of the appeal *','textarea'],['target','Target amount (optional)'],['howto','How to donate (UPI / bank details)','textarea']],
+    subj:function(f){return 'Appeal for support — '+fv(f,'purpose','community welfare').slice(0,70)},
+    body:function(f,o){return 'Dear '+fv(f,'toName','Sir/Madam')+',\n\n'+o+' is a registered non-profit organisation working for community welfare. We are raising support for '+fv(f,'purpose','our community programmes')+(f.target?', with a target of '+fv(f,'target'):'')+'.\n\nEvery contribution, big or small, makes a real difference.'+(f.howto?' '+fv(f,'howto'):'')+'\n\nWe humbly request your kind support and thank you in advance.'}},
+   {k:'permission',n:'Permission Request Letter',title:'REQUEST FOR PERMISSION',F:[['request','Permission required for *','textarea'],['place','Place / location'],['dateFrom','From date','date'],['dateTo','To date','date']],
+    subj:function(f){return 'Request for permission — '+fv(f,'request','programme').slice(0,70)},
+    body:function(f,o){return 'Respected '+fv(f,'toName','Sir/Madam')+',\n\nWe, the members of '+o+', respectfully request permission to '+fv(f,'request','conduct our programme')+(f.place?' at '+fv(f,'place'):'')+(f.dateFrom?' on '+fd8(f.dateFrom)+(f.dateTo&&f.dateTo!==f.dateFrom?' to '+fd8(f.dateTo):''):'')+'.\n\nThe programme will be conducted peacefully and in accordance with all applicable rules. We shall be grateful for your kind permission and cooperation.'}},
+   {k:'sponsor',n:'Sponsorship Request Letter',title:'SPONSORSHIP REQUEST',F:[['eventName','Event / project name *'],['support','Support needed (amount / items) *','textarea'],['benefits','Benefits offered to sponsor','textarea']],
+    subj:function(f){return 'Request for sponsorship — '+fv(f,'eventName','our programme')},
+    body:function(f,o){return 'Dear '+fv(f,'toName','Sir/Madam')+',\n\n'+o+' is organising '+fv(f,'eventName','a community programme')+' for the welfare of the community. We humbly request your support in the form of '+fv(f,'support','sponsorship')+'.\n\n'+(f.benefits?'In return, '+fv(f,'benefits')+'. ':'')+'Your association will help us reach more beneficiaries and make the programme a success.\n\nThank you for considering our request.'}},
+   {k:'notice',n:'Meeting Notice Letter',title:'NOTICE OF MEETING',F:[['meetingDate','Meeting date','date'],['meetingTime','Time'],['venue','Venue *'],['agenda','Agenda (one point per line)','textarea']],
+    subj:function(f){return 'Notice of meeting'+(f.meetingDate?' on '+fd8(f.meetingDate):'')},
+    body:function(f,o){return 'Dear '+fv(f,'toName','Members')+',\n\nNotice is hereby given that a meeting of '+o+' will be held'+(f.meetingDate?' on '+fd8(f.meetingDate):'')+(f.meetingTime?' at '+fv(f,'meetingTime'):'')+(f.venue?' at '+fv(f,'venue'):'')+'.\n\n'+(f.agenda?'Agenda:\n'+fv(f,'agenda').split('\n').filter(Boolean).map(function(x,i){return (i+1)+'. '+x.replace(/^\s*\d+[.)]\s*/,'')}).join('\n')+'\n\n':'')+'All members are requested to attend on time.'}},
+   {k:'welcome',n:'Volunteer Joining / Welcome Letter',title:'WELCOME LETTER',F:[['person','Person name *'],['role','Role / position *'],['joinDate','Joining date','date'],['reportTo','Reporting to (optional)']],
+    subj:function(f){return 'Welcome to the Foundation — '+fv(f,'role','Volunteer')},
+    body:function(f,o){return 'Dear '+fv(f,'person','Volunteer')+',\n\nWelcome to '+o+'! We are glad to have you join us as '+fv(f,'role','Volunteer')+(f.joinDate?' with effect from '+fd8(f.joinDate):'')+'.\n\n'+(f.reportTo?'You will report to '+fv(f,'reportTo')+'. ':'')+'We expect you to serve with honesty, discipline and compassion, and to uphold the values of the Foundation at all times.\n\nWe look forward to a meaningful association.'}}
+  ];
+  var LCOMMON=[['toName','Addressed to (name)'],['toOrg','Designation / organisation'],['toAddr','Address'],['date','Letter date','date'],['signName','Signatory name (optional)'],['signDesig','Signatory designation (optional)']];
+  var LETD=APPTS.map(function(d){return {n:d.n,lp:d.lp,hdr:d.hdr,hd:d.hd,pal:d.pal,f:d.f}});
+  var GRADES=['','Outstanding','Excellent','Very Good','Good','Satisfactory'];
+  function ib(s,o,tail){return (s.college?'a student of '+s.college+(s.course?' ('+s.course+')':'')+', ':'')+'has successfully completed an internship in '+(s.domain||'')+' at '+o.name+((s.from||s.to)?' from '+fd8(s.from)+' to '+fd8(s.to):'')+(s.project?', working on the project “'+s.project+'”':'')+'. '+(s.grade?'Performance: '+s.grade+'. ':'')+tail}
+  var ITX=[
+   {title:'Certificate of Internship',pre:'This is to certify that',tail:'We wish them a bright future.'},
+   {title:'INTERNSHIP EXCELLENCE',pre:'The Board proudly recognises',sub:'इंटर्नशिप प्रमाण पत्र',tail:'Their initiative deserves recognition.'},
+   {title:'Internship Certificate',pre:'Presented with pride to',tail:'We wish them continued success.'},
+   {title:'CERTIFICATE OF INTERNSHIP',pre:'This distinguished certificate is awarded to',tail:'Their conduct was exemplary.'},
+   {title:'Certificate of Completion',pre:'This is to affirm that',tail:'They contributed meaningfully to our work.'},
+   {title:'INTERNSHIP COMPLETION',pre:'Proudly presented to',tail:'We are proud of their effort.'},
+   {title:'Certificate of Internship',pre:'with great honour, we certify that',tail:'May this open doors to a bright career.'},
+   {title:'Internship Completion Certificate',pre:'This certificate is gladly given to',tail:'We wish them all the best.'},
+   {title:'Certificate of Internship Training',pre:'It is hereby certified that',tail:'Attendance and performance were satisfactory.'},
+   {title:'INTERNSHIP · CERTIFICATE',pre:'Awarded to',tail:'We value their contribution.'}
+  ];
+  var INTC=CERTS.map(function(d,i){var x=ITX[i];return Object.assign({},d,{bfs:4.2,blh:6,tx:{title:x.title,pre:x.pre,sub:x.sub,subf:x.sub?FF.deva:undefined,body:function(s,o){return ib(s,o,x.tail)}}})});
+  var FREE_LISTS={letter:LETD,internship:INTC};
+  function loadFDesign(){var d={letter:1,internship:1};try{var j=JSON.parse(localStorage.getItem('nsf_free_designs')||'{}');['letter','internship'].forEach(function(t){var n=Number(j[t]);if(n>=1&&n<=10)d[t]=n})}catch(e){}return d}
+
+  var ovf=false;
+  function sigCompact(c,R,k,xr,y,D,s){
+    var A=R.A,P=D.pal;
+    if(A.seal)c.drawImage(A.seal,xr-58*k,y-2*k,20*k,20*k*A.seal.height/A.seal.width);
+    if(A.sign){var sw=30*k;c.drawImage(A.sign,xr-sw,y+2*k,sw,sw*A.sign.height/A.sign.width)}
+    c.fillStyle=P.t;c.textAlign='right';ft(c,D.f.b,3.6,k,1);c.fillText(s.signName||'Authorised Signatory',xr,y+23*k);ft(c,D.f.b,3.2,k);c.fillText(s.signDesig||R.org.name,xr,y+28*k);
+  }
+  function letter(c,k,R){
+    var s=R.snap,D=R.D,P=D.pal,lp=!!D.lp,L=D.hdr==='side'?24:22,RT=188,y0=lp?85:(D.hdr==='wave'||D.hdr==='center'?76:70),cap=lp?236:272;
+    c.fillStyle='#fff';c.fillRect(0,0,210*k,297*k);
+    if(lp){if(R.A.letterpad)c.drawImage(R.A.letterpad,0,0,210*k,297*k)}else{ownHeader(c,k,R,D);ownFooter(c,k,R,D)}
+    c.fillStyle=P.t;ft(c,D.f.b,3.7,k);c.textAlign='left';c.fillText('Ref. No.: '+(R.doc?R.doc.docNo:'(after issue)'),L*k,y0*k);
+    c.textAlign='right';c.fillText('Date: '+fmtDate(s.date||todayISO()),RT*k,y0*k);c.textAlign='left';
+    var y=y0+8;
+    if(s.toName||s.toOrg||s.toAddr){
+      ft(c,D.f.b,4,k,1);c.fillText('To,',L*k,y*k);y+=5.2;
+      if(s.toName){c.fillText(s.toName,L*k,y*k);y+=5}
+      ft(c,D.f.b,3.7,k);[s.toOrg,s.toAddr].forEach(function(t){if(!t)return;wrap(c,t,(RT-L-30)*k).forEach(function(l){c.fillText(l,L*k,y*k);y+=4.6})});y+=1;
+    }
+    y+=9;docTitle(c,k,D,s.letterTitle||'LETTER',y*k,210);y+=11;
+    if(s.subject){c.fillStyle=P.t;ft(c,D.f.b,3.9,k,1);c.textAlign='left';wrap(c,'Subject: '+s.subject,(RT-L)*k).forEach(function(l){c.fillText(l,L*k,y*k);y+=5.2});y+=2}
+    var avail=cap-y-32,fs=4.4,lh=6.8,lines,txt=s.body||'';
+    for(;;){ft(c,D.f.b,fs,k);lines=wrap(c,txt,(RT-L)*k);if(lines.length*lh<=avail||fs<=3.0)break;fs-=.1;lh=fs*1.55}
+    ovf=lines.length*lh>avail;
+    c.fillStyle=P.t;c.textAlign='left';lines.forEach(function(l,i){c.fillText(l,L*k,(y+i*lh)*k)});
+    var ys=Math.max(y+lines.length*lh+6,cap-34);
+    sigCompact(c,R,k,RT*k,ys*k,D,s);
+    qrBlock(c,R,L*k,(ys+1)*k,22*k,k);c.fillStyle=P.t;c.textAlign='left';ft(c,D.f.b,2.6,k);c.fillText('Scan to verify this letter',L*k,(ys+27)*k);
+    watermark(c,k,210,297,R);
+  }
+
+  function freeInit(){
+    var kind=ctx.free,F={kind:kind,tab:'new',design:loadFDesign(),lt:0,f:{},bodyEdited:false,subjEdited:false,issued:null,qr:null,busy:false,msg:null,hist:{page:1,data:null}};
+    S.free=F;F.draw=function(){fdraw()};F.R=function(){var d=F.issued;return {t:theme(),D:FREE_LISTS[kind][(F.design[kind]||1)-1],org:S.org,snap:d?d.snapshot:fsnap(),doc:d,draft:!d,A:S.A||{},photo:null,qr:F.qr}};
+    var pre=ctx.prefill||{};
+    if(kind==='letter'){F.f=Object.assign({date:todayISO()},pre);autoText(true)}
+    else{F.f=Object.assign({from:'',to:todayISO(),grade:'Excellent'},pre)}
+    if(ctx.design>=1&&ctx.design<=10){F.design[kind]=ctx.design}
+    function cur(){return LT[F.lt]}
+    function autoText(force){if(kind!=='letter')return;var t=cur();if(force||!F.subjEdited)F.f.subject=t.subj(F.f);if(force||!F.bodyEdited)F.f.body=t.body(F.f,S.org.name)}
+    function fsnap(){
+      var f=F.f,o={};Object.keys(f).forEach(function(k){o[k]=f[k]});
+      if(kind==='letter'){var t=cur();o.letterType=t.k;o.letterTitle=t.title;o.name=f.person||f.toName||''}
+      else{o.name=f.name||''}
+      return o;
+    }
+    function fmsg(kind2,text){F.msg=text?{kind:kind2,text:text}:null}
+    function fmsgHtml(){return F.msg?'<div class="sac-msg '+F.msg.kind+'" role="status">'+esc(F.msg.text)+'</div>':''}
+    function inp(def,dis){
+      var key=def[0],type=def[2]||'text',v=F.f[key]==null?'':F.f[key];
+      if(type==='textarea')return '<div style="grid-column:1/-1"><label>'+esc(def[1])+'</label><textarea data-ff="'+key+'" rows="3"'+dis+'>'+esc(v)+'</textarea></div>';
+      if(type==='grade')return '<div><label>'+esc(def[1])+'</label><select data-ff="'+key+'"'+dis+'>'+GRADES.map(function(g){return '<option'+(g===v?' selected':'')+'>'+esc(g)+'</option>'}).join('')+'</select></div>';
+      return '<div><label>'+esc(def[1])+'</label><input data-ff="'+key+'" type="'+type+'" value="'+esc(v)+'"'+dis+'></div>';
+    }
+    var IFIELDS=[['name','Student name *'],['college','College / institute *'],['course','Course / branch'],['internId','Intern ID (optional)'],['domain','Internship field / domain *'],['from','From date','date'],['to','To date','date'],['project','Project title (optional)'],['grade','Performance','grade']];
+    function fview(){
+      var dis=F.issued?' disabled':'',ok=F.issued&&F.issued.status==='issued',h='';
+      if(kind==='letter'){
+        h+='<div class="sac-card"><label>Letter type</label><select data-ff-type="1"'+dis+'>'+LT.map(function(t,i){return '<option value="'+i+'"'+(i===F.lt?' selected':'')+'>'+(i+1)+'. '+esc(t.n)+'</option>'}).join('')+'</select></div>';
+        h+='<div class="sac-card"><b>'+esc(cur().n)+' — details</b><div class="sac-form" style="margin-top:8px">'+cur().F.map(function(d){return inp(d,dis)}).join('')+'</div>'+
+           '<div class="sac-sub" style="margin:12px 0 6px"><b>Addressee &amp; signatory</b></div><div class="sac-form">'+LCOMMON.map(function(d){return inp(d,dis)}).join('')+'</div></div>';
+        h+='<div class="sac-card"><div class="sac-form"><div style="grid-column:1/-1"><label>Subject</label><input data-ff="subject" value="'+esc(F.f.subject||'')+'"'+dis+'></div>'+
+           '<div style="grid-column:1/-1"><label>Letter text (you can edit freely)</label><textarea class="sac-ta" data-ff="body" rows="10"'+dis+'>'+esc(F.f.body||'')+'</textarea></div></div>'+
+           '<div class="sac-row" style="margin-top:8px"><button class="sac-btn alt" data-fa="resettext"'+(F.issued?' disabled':'')+'>↺ Reset text from details</button><span id="f-ovf" class="sac-badge bad" style="display:none">Text is too long for one page — shorten it</span></div></div>';
+      }else{
+        h+='<div class="sac-card"><b>Internship certificate — student details</b><div class="sac-form" style="margin-top:8px">'+IFIELDS.map(function(d){return inp(d,dis)}).join('')+'</div></div>';
+      }
+      h+=fmsgHtml();
+      h+='<div class="sac-card"><div class="sac-row">'+
+        (F.issued?'':'<button class="sac-btn gold" data-fa="issue"'+(F.busy?' disabled':'')+'>Issue document</button>')+
+        '<select data-fa-design="1" style="max-width:260px" aria-label="Design format">'+FREE_LISTS[kind].map(function(d,i){return '<option value="'+(i+1)+'"'+(F.design[kind]===i+1?' selected':'')+'>Design '+(i+1)+' — '+esc(d.n)+'</option>'}).join('')+'</select>'+
+        '<button class="sac-btn" data-fa="png"'+(ok?'':' disabled')+'>Download PNG</button>'+
+        '<button class="sac-btn" data-fa="pdf"'+(ok?'':' disabled')+'>Download PDF</button>'+
+        '<button class="sac-btn alt" data-fa="print"'+(ok?'':' disabled')+'>Print</button>'+
+        (F.issued?'<button class="sac-btn alt" data-fa="edit">Edit / New</button>':'')+'</div>'+
+        (F.issued?'<div class="sac-sub" style="margin-top:8px">No: <b>'+esc(F.issued.docNo)+'</b> · Verify: <span style="overflow-wrap:anywhere">'+esc(F.issued.verifyUrl)+'</span></div>':'<div class="sac-sub" style="margin-top:8px">Fill the details, pick a design, then <b>Issue document</b> — it gets a number and a verification QR, and downloads / print are enabled.</div>')+'</div>';
+      h+='<div class="sac-card"><b>Design format</b> <span class="sac-badge ok">'+F.design[kind]+'. '+esc(FREE_LISTS[kind][F.design[kind]-1].n)+'</span><div class="sac-sub" style="margin:4px 0 10px">10 formats — each has its own layout, fonts and colours. You can change the design even after issuing.</div><div class="sac-dsg">'+
+        FREE_LISTS[kind].map(function(x,i){return '<button class="sac-ds" data-fa="design" data-i="'+(i+1)+'" aria-pressed="'+(F.design[kind]===i+1)+'"><canvas data-fdsg="'+i+'"></canvas><b>'+(i+1)+'. '+esc(x.n)+'</b></button>'}).join('')+'</div></div>';
+      h+='<div class="sac-prev" id="f-prev"></div>';
+      return h;
+    }
+    function fhist(){
+      var d=F.hist.data;if(!d)return '<div class="sac-card">Loading…</div>';
+      if(!d.documents.length)return '<div class="sac-card">No documents issued yet.</div>';
+      var o='<div class="sac-grid">'+d.documents.map(function(x){var sn=x.snapshot||{};return '<div class="sac-m"><div><b>'+esc(x.docNo)+'</b><br><small>'+esc(x.typeLabel)+' · '+esc(sn.name||sn.letterTitle||'')+'</small></div>'+
+        '<div class="sac-chips"><span class="sac-badge '+(x.status==='issued'?'ok':'bad')+'">'+esc(x.status)+'</span><span class="sac-badge">'+esc(fmtDate(x.issuedAt))+'</span></div>'+
+        '<div class="sac-row"><button class="sac-btn alt" data-fa="open" data-id="'+x.id+'">Open</button>'+(isAdmin()&&x.status==='issued'?'<button class="sac-btn red" data-fa="revoke" data-id="'+x.id+'">Revoke</button>':'')+'</div></div>'}).join('')+'</div>';
+      return o+'<div class="sac-pager"><button class="sac-btn alt" data-fa="hprev"'+(d.page<=1?' disabled':'')+'>← Prev</button><span>Page '+d.page+' / '+d.pages+'</span><button class="sac-btn alt" data-fa="hnext"'+(d.page>=d.pages?' disabled':'')+'>Next →</button></div>';
+    }
+    function fdraw(){
+      var name=kind==='letter'?'Official Letters':'Internship Certificates';
+      var focus=document.activeElement&&document.activeElement.getAttribute&&document.activeElement.getAttribute('data-ff');
+      var pos=document.activeElement&&document.activeElement.selectionStart;
+      root.innerHTML='<div class="sac"><div class="sac-top"><div><h2>'+(kind==='letter'?'✉️ ':'🎓 ')+name+'</h2><div class="sac-sub">'+esc(S.org.name)+' · 10 designs · PDF / PNG / Print</div></div>'+(ctx.onBack?'<button class="sac-btn alt" data-fa="back">'+(ctx.backLabel||'← Back')+'</button>':'')+'</div>'+
+       '<div class="sac-tabs"><button class="sac-tab" data-fa="tab" data-t="new" aria-selected="'+(F.tab==='new')+'">Create</button><button class="sac-tab" data-fa="tab" data-t="hist" aria-selected="'+(F.tab==='hist')+'">History</button></div>'+
+       (F.tab==='new'?fview():(fmsgHtml()+fhist()))+'</div>';
+      if(focus){var el=root.querySelector('[data-ff="'+focus+'"]');if(el&&el.focus){el.focus();try{el.setSelectionRange(pos,pos)}catch(e){}}}
+      if(F.tab==='new'){fprev();fthumbs()}
+    }
+    function fpage(){return kind==='letter'?{w:210,h:297,draw:letter,name:'letter'}:{w:297,h:210,draw:certificate,name:'certificate'}}
+    function fprev(){
+      var box=root.querySelector('#f-prev');if(!box)return;box.innerHTML='';var pg=fpage();
+      var cv=renderPage(pg,pg.w>150?4:7);cv.style.width='100%';cv.style.maxWidth=(pg.w>150?pg.w*3.4:pg.w*3.2)+'px';box.appendChild(cv);
+      var b=root.querySelector('#f-ovf');if(b)b.style.display=(kind==='letter'&&ovf)?'inline-block':'none';
+    }
+    function fthumbs(){
+      var cvs=root.querySelectorAll('canvas[data-fdsg]');if(!cvs.length)return;var pg=fpage(),list=FREE_LISTS[kind];
+      var sample=kind==='letter'?{letterTitle:cur().title,subject:cur().subj(F.f),body:cur().body(F.f,S.org.name),toName:F.f.toName||'Mr. Rahul Sharma',toOrg:F.f.toOrg||'',date:todayISO()}:
+        {name:F.f.name||'Rahul Sharma',college:F.f.college||'Government College, Jaipur',course:F.f.course||'B.Com',domain:F.f.domain||'Social Media & Content',from:F.f.from||'2026-06-01',to:F.f.to||todayISO(),grade:F.f.grade||'Excellent'};
+      [].forEach.call(cvs,function(cv){var i=+cv.getAttribute('data-fdsg'),kk=pg.w>150?1.25:.85;cv.width=Math.round(pg.w*kk);cv.height=Math.round(pg.h*kk);var c=cv.getContext('2d');c.textBaseline='alphabetic';
+        try{pg.draw(c,kk,{t:theme(),D:list[i],org:S.org,snap:sample,doc:{docNo:'NSF/'+(kind==='letter'?'LTR':'INT')+'/2026/0001',issuedAt:todayISO()},draft:false,A:S.A||{},photo:null,qr:null})}catch(e){}});
+    }
+    function validate(){
+      var f=F.f;
+      if(kind==='letter'){if(!fv(f,'body'))return 'Letter text is empty.';if(ovf)return 'The letter text is too long for one page — please shorten it.';return ''}
+      if(!fv(f,'name'))return 'Student name is required.';if(!fv(f,'college'))return 'College / institute is required.';if(!fv(f,'domain'))return 'Internship field is required.';if(!f.from||!f.to)return 'Choose the internship start and end dates.';return '';
+    }
+    function fissue(){
+      if(F.busy)return;if(kind==='letter')renderPage(fpage(),1);var bad=validate();if(bad){fmsg('err',bad);fdraw();return}
+      F.busy=true;fmsg('info','Issuing…');fdraw();
+      var d=FREE_LISTS[kind][F.design[kind]-1];
+      ctx.api('/api/sac/free-documents',{method:'POST',body:JSON.stringify({type:kind,theme:d.n+' · F'+F.design[kind],fields:fsnap()})}).then(function(r){
+        F.issued=r.document;return qrCanvas(r.document.verifyUrl).then(function(q){F.qr=q;fmsg('ok','Issued: '+r.document.docNo)});
+      }).catch(function(e){fmsg('err',e.message)}).then(function(){F.busy=false;fdraw()});
+    }
+    function fname2(){return F.issued.docNo.replace(/[^A-Za-z0-9]+/g,'-')}
+    function fpng(){if(!F.issued)return;var pg=fpage();renderPage(pg,K_EXPORT).toBlob(function(b){saveBlob(b,fname2()+'.png')},'image/png')}
+    function fpdf(){
+      if(!F.issued)return;var J=window.jspdf&&window.jspdf.jsPDF;if(!J){fmsg('err','PDF library is not loaded. Use PNG instead.');fdraw();return}
+      var pg=fpage(),doc=new J({orientation:pg.w>pg.h?'landscape':'portrait',unit:'mm',format:[pg.w,pg.h],compress:true});
+      doc.addImage(renderPage(pg,K_EXPORT).toDataURL('image/jpeg',.92),'JPEG',0,0,pg.w,pg.h);doc.save(fname2()+'.pdf');
+    }
+    function fprint(){
+      if(!F.issued)return;var pg=fpage(),u=renderPage(pg,K_EXPORT).toDataURL('image/png');
+      var f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';document.body.appendChild(f);
+      var d=f.contentDocument;d.open();d.write('<!doctype html><title>Print</title><style>@page{size:'+pg.w+'mm '+pg.h+'mm;margin:0}html,body{margin:0}img{display:block;width:'+pg.w+'mm;height:'+pg.h+'mm}</style><img src="'+u+'">');d.close();
+      var im=d.images[0];function go(){try{f.contentWindow.focus();f.contentWindow.print()}catch(e){}setTimeout(function(){f.remove()},60000)}
+      if(im.complete)go();else im.onload=go;
+    }
+    function fload(){return ctx.api('/api/sac/free-documents?type='+kind+'&page='+F.hist.page+'&limit=10').then(function(r){F.hist.data=r}).catch(function(e){fmsg('err',e.message)}).then(fdraw)}
+    function fopen(x){
+      F.issued=x;F.tab='new';var sn=x.snapshot||{};F.f=Object.assign({},sn);
+      if(kind==='letter'){var i=LT.map(function(t){return t.k}).indexOf(sn.letterType);F.lt=i>=0?i:0;F.bodyEdited=true;F.subjEdited=true}
+      var fm=/\bF(\d+)\s*$/.exec(x.theme||'');if(fm&&+fm[1]>=1&&+fm[1]<=10)F.design[kind]=+fm[1];
+      fmsg(x.status==='revoked'?'err':'',x.status==='revoked'?'This document has been revoked.':'');
+      return qrCanvas(x.verifyUrl).then(function(q){F.qr=q}).then(function(){fdraw()});
+    }
+    function saveFD(){try{localStorage.setItem('nsf_free_designs',JSON.stringify(F.design))}catch(e){}}
+    root.addEventListener('click',function(ev){
+      var b=ev.target.closest&&ev.target.closest('[data-fa]');if(!b||!root.contains(b))return;var a=b.getAttribute('data-fa'),id=Number(b.getAttribute('data-id'));
+      if(a==='back')ctx.onBack();
+      else if(a==='tab'){F.tab=b.getAttribute('data-t');fmsg();if(F.tab==='hist'){fdraw();fload()}else fdraw()}
+      else if(a==='issue')fissue();
+      else if(a==='png')fpng();else if(a==='pdf')fpdf();else if(a==='print')fprint();
+      else if(a==='edit'){F.issued=null;F.qr=null;fmsg();fdraw()}
+      else if(a==='design'){F.design[kind]=Number(b.getAttribute('data-i'));saveFD();fdraw()}
+      else if(a==='resettext'){F.bodyEdited=false;F.subjEdited=false;autoText(true);fdraw()}
+      else if(a==='hprev'){F.hist.page--;fload()}else if(a==='hnext'){F.hist.page++;fload()}
+      else if(a==='open'){var d=F.hist.data.documents.filter(function(x){return x.id===id})[0];if(d)fopen(d)}
+      else if(a==='revoke'){if(confirmInline(b,'Revoke this document permanently?'))ctx.api('/api/sac/free-documents/'+id+'/revoke',{method:'POST'}).then(function(){fmsg('ok','Document revoked.');fload()}).catch(function(e){fmsg('err',e.message);fdraw()})}
+    });
+    root.addEventListener('input',function(ev){
+      var t=ev.target,k2=t.getAttribute&&t.getAttribute('data-ff');if(!k2||F.issued)return;
+      F.f[k2]=t.value;
+      if(kind==='letter'){
+        if(k2==='body')F.bodyEdited=true;else if(k2==='subject')F.subjEdited=true;
+        else{autoText(false);var bt=root.querySelector('[data-ff="body"]'),st=root.querySelector('[data-ff="subject"]');if(bt&&!F.bodyEdited)bt.value=F.f.body;if(st&&!F.subjEdited)st.value=F.f.subject}
+      }
+      fprev();
+    });
+    root.addEventListener('change',function(ev){
+      var t=ev.target;
+      if(t.getAttribute('data-ff-type')){F.lt=Number(t.value);F.bodyEdited=false;F.subjEdited=false;F.f=Object.assign({date:F.f.date,toName:F.f.toName,toOrg:F.f.toOrg,toAddr:F.f.toAddr,signName:F.f.signName,signDesig:F.f.signDesig});autoText(true);fdraw()}
+      else if(t.getAttribute('data-fa-design')){F.design[kind]=Number(t.value);saveFD();fdraw()}
+      else if(t.getAttribute('data-ff')&&t.tagName==='SELECT'){F.f[t.getAttribute('data-ff')]=t.value;fprev()}
+    });
+    S.org=Object.assign({},ORG_FALLBACK,ctx.org||{});
+    root.innerHTML='<div class="sac"><div class="sac-card">Loading…</div></div>';
+    var settle=ctx.api('/api/sac/free-meta').then(function(r){S.org=Object.assign({},ORG_FALLBACK,r.org||{});S.role=r.role||S.role}).catch(function(){});
+    settle.then(prepAssets).then(function(){if(kind==='letter')autoText(true);fdraw()});
+    return {state:F,draw:fdraw};
+  }
+
+  if(ctx.free)return freeInit();
   injectCss();
   root.innerHTML='<div class="sac"><div class="sac-card">Loading AK-SAC module…</div></div>';
   loadSettings().catch(function(e){setMsg('err',e.message)}).then(function(){
