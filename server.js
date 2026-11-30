@@ -265,7 +265,8 @@ function requireAdmin(
     req.path === '/api/student/accounts' ||
     /^\/api\/projectSubmissions(?:\/|$)/.test(req.path) ||
     /^\/api\/certificates(?:\/|$)/.test(req.path) ||
-    /^\/api\/admin\/student-impact(?:\/|$)/.test(req.path)
+    /^\/api\/admin\/student-impact(?:\/|$)/.test(req.path) ||
+    /^\/api\/sac\/(?:free-documents|free-meta|assets)(?:\/|$)/.test(req.path) // internship certificate studio
   )) {
     return res.status(403).json({ error: 'Forbidden: coordinator access is limited to internship management' });
   }
@@ -2748,6 +2749,99 @@ app.post(
 /* ---------------------------------------------------------
    APPROVE VOLUNTEER
    --------------------------------------------------------- */
+
+/* ---------------------------------------------------------
+   EDIT VOLUNTEER (admin only): every form field + photo
+   --------------------------------------------------------- */
+const VOLUNTEER_SYSTEM_FIELDS = new Set(['id','status','volunteerId','verificationCode','verificationUrl','approvedAt','issuedAt','rejectedAt','revokedAt']);
+app.put('/api/volunteers/:id', requireAdmin, async (req, res) => {
+  try {
+    if (req.userRole !== 'admin') return res.status(403).json({ error: 'Only Admin can edit volunteer records.' });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid volunteer ID' });
+    const incoming = req.body && req.body.fields;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return res.status(400).json({ error: 'fields object is required' });
+    const found = await pool.query('SELECT id, data, created_at FROM volunteers WHERE id=$1 LIMIT 1', [id]);
+    if (!found.rows.length) return res.status(404).json({ error: 'Volunteer not found' });
+    const data = { ...(found.rows[0].data || {}) };
+    for (const [key, value] of Object.entries(incoming)) {
+      if (typeof key !== 'string' || key.length > 100 || key === '__proto__' || key === 'constructor' || VOLUNTEER_SYSTEM_FIELDS.has(key)) continue;
+      if (value === '[file payload omitted from list view]') continue;
+      if (key === 'photoUrl') {
+        if (value === '' || value === null) { delete data.photoUrl; continue; }
+        const m = /^data:image\/(?:jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(String(value));
+        if (!m) return res.status(400).json({ error: 'Photo का format सही नहीं है। JPG/PNG/WEBP इस्तेमाल करें।' });
+        const bytes = Math.floor(m[1].length * 3 / 4) - (m[1].endsWith('==') ? 2 : m[1].endsWith('=') ? 1 : 0);
+        if (bytes > 150 * 1024) return res.status(413).json({ error: 'Photo बहुत बड़ी है (अधिकतम 150 KB)।' });
+        data.photoUrl = String(value);
+        continue;
+      }
+      if (typeof value === 'string') data[key] = value.slice(0, 5000);
+      else if (Array.isArray(value)) data[key] = value.slice(0, 100).map((v) => String(v).slice(0, 500));
+      else if (value === null || typeof value === 'number' || typeof value === 'boolean') data[key] = value;
+    }
+    if (Object.prototype.hasOwnProperty.call(incoming, 'email') || Object.prototype.hasOwnProperty.call(incoming, 'phone')) {
+      const email = String(data.email || data.gmail || '').trim().toLowerCase();
+      let phone = String(data.phone || data.mobile || data.mobileNumber || '').replace(/\D/g, '');
+      if (phone.length === 12 && phone.startsWith('91')) phone = phone.slice(2);
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'सही Email दर्ज करें।' });
+      if (!/^\d{10}$/.test(phone)) return res.status(400).json({ error: '10 अंकों का सही मोबाइल नंबर दर्ज करें।' });
+      data.email = email; data.phone = phone;
+      const dup = await pool.query(
+        `SELECT id FROM volunteers WHERE id <> $3 AND (
+           lower(trim(coalesce(data->>'email', data->>'gmail', ''))) = $1
+           OR regexp_replace(coalesce(data->>'phone', data->>'mobile', data->>'mobileNumber', ''), '[^0-9]', '', 'g') IN ($2, '91' || $2)
+         ) LIMIT 1`, [email, phone, id]);
+      if (dup.rows.length) return res.status(409).json({ error: 'यह Email या मोबाइल नंबर किसी दूसरे volunteer के पास पहले से है।' });
+    }
+    const saved = await pool.query('UPDATE volunteers SET data=$1::jsonb WHERE id=$2 RETURNING id, data, created_at', [JSON.stringify(data), id]);
+    nsfClearAdminListCache();
+    return res.json({ ok: true, id, ...(saved.rows[0].data || {}), submittedAt: saved.rows[0].created_at });
+  } catch (error) {
+    console.error('PUT /api/volunteers/:id:', error);
+    return res.status(500).json({ error: 'Volunteer record save नहीं हो सका।' });
+  }
+});
+
+/* ---------------------------------------------------------
+   EDIT members / contact messages / newsletter records (admin only, flat body like the CRUD collections)
+   --------------------------------------------------------- */
+['members', 'contactMessages', 'newsletter'].forEach((name) => {
+  const table = submissionTables[name];
+  app.put(`/api/${name}/:id`, requireAdmin, async (req, res) => {
+    try {
+      if (req.userRole !== 'admin') return res.status(403).json({ error: 'Only Admin can edit this record.' });
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid record ID' });
+      const body = req.body;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ error: 'Record fields are required' });
+      const found = await pool.query(`SELECT id, data, created_at FROM ${table} WHERE id=$1 LIMIT 1`, [id]);
+      if (!found.rows.length) return res.status(404).json({ error: 'Record not found' });
+      const data = { ...(found.rows[0].data || {}) };
+      for (const [key, value] of Object.entries(body)) {
+        if (typeof key !== 'string' || key.length > 100 || ['id', 'createdAt', 'submittedAt', '__proto__', 'constructor', 'prototype'].includes(key)) continue;
+        if (value === '[file payload omitted from list view]') continue;
+        if (typeof value === 'string') {
+          if (/^data:/i.test(value)) {
+            const m = /^data:image\/(?:jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(value);
+            if (!m) return res.status(400).json({ error: `${key}: केवल JPG/PNG/WEBP फोटो मान्य है।` });
+            if (Math.floor(m[1].length * 3 / 4) > 400 * 1024) return res.status(413).json({ error: `${key}: फोटो बहुत बड़ी है (अधिकतम 400 KB)।` });
+            data[key] = value;
+          } else data[key] = value.slice(0, 5000);
+        } else if (Array.isArray(value)) data[key] = value.slice(0, 100).map((v) => String(v).slice(0, 500));
+        else if (value === null || typeof value === 'number' || typeof value === 'boolean') data[key] = value;
+        else if (typeof value === 'object') { const t = JSON.stringify(value); if (t.length <= 20000 && !/"__proto__"/.test(t)) data[key] = JSON.parse(t); }
+      }
+      const saved = await pool.query(`UPDATE ${table} SET data=$1::jsonb WHERE id=$2 RETURNING id, data, created_at`, [JSON.stringify(data), id]);
+      nsfClearAdminListCache();
+      return res.json({ ok: true, id, ...(saved.rows[0].data || {}), submittedAt: saved.rows[0].created_at });
+    } catch (error) {
+      if (error && error.code === '23505') return res.status(409).json({ error: 'यह जानकारी किसी दूसरे record में पहले से है।' });
+      console.error(`PUT /api/${name}/:id:`, error);
+      return res.status(500).json({ error: 'Record save नहीं हो सका।' });
+    }
+  });
+});
 
 app.post(
   '/api/volunteers/:id/approve',
