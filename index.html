@@ -3072,6 +3072,18 @@ html body .nfm-leaders .nfm-grid{grid-template-columns:repeat(auto-fit,minmax(19
 html body .nfm-card b{line-height:1.25}
 /* Trust section stays hidden until real documents are published */
 html body #transparency:not(.nsf-has-docs){display:none!important}
+/* dropdown hover underline sits UNDER the text, not through it */
+html body header#site-header .nsf-dd-menu a{position:relative}
+html body header#site-header .nsf-dd-menu a::after{left:14px!important;right:14px!important;width:auto!important;bottom:5px!important;height:3px!important}
+/* laptop screens: pull hero content up so all three buttons are visible */
+@media(min-width:901px) and (max-height:900px){
+ html body #home.hero{padding-top:26px!important;padding-bottom:104px!important}
+ html body #home.hero .hero-copy{padding-top:8px!important;padding-bottom:8px!important}
+ html body #home.hero .hero-copy h1{font-size:clamp(2.5rem,3.9vw,3.6rem)!important;line-height:1.14!important;margin:12px 0 14px!important}
+ html body #home.hero .hero-copy>p{font-size:1.02rem!important;line-height:1.6!important;margin-bottom:0!important}
+ html body #home.hero .hero-values{margin-top:16px!important}
+ html body #home.hero .hero-ctas{margin-top:18px!important}
+}
 </style><script id="nsf-forest-js">(function(){
  var all=Array.prototype.slice.call(document.querySelectorAll('.nsf-dd'));if(!all.length)return;
  function set(dd,o){dd.classList.toggle('open',o);dd.querySelector('.nsf-dd-btn').setAttribute('aria-expanded',o?'true':'false');}
