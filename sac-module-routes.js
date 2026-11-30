@@ -67,7 +67,7 @@ function addOneYear(iso) {
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
 function memberPhoto(d) {
-  const keys = ['photoUrl', 'photo', 'photoDataUrl', 'studentPhoto', 'profilePhoto', 'profileImage',
+  const keys = ['nsfPhoto', 'photoUrl', 'photo', 'photoDataUrl', 'studentPhoto', 'profilePhoto', 'profileImage',
     'passportPhoto', 'uploadedPhoto', 'imageUrl', 'image', 'picture'];
   let v = '';
   for (const k of keys) {
@@ -394,6 +394,13 @@ module.exports = function registerSacRoutes(deps) {
       if (b.validUntil !== undefined) {
         const raw = clean(b.validUntil, 40);
         patch.validUntil = toISODate(raw) || raw;
+      }
+      if (b.photo !== undefined) {
+        const ph = String(b.photo || '');
+        if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(ph) || ph.length > 600000) {
+          return res.status(400).json({ error: 'Photo must be a JPG, PNG or WebP image (under about 400 KB).' });
+        }
+        patch.nsfPhoto = ph; // stored under its own key so an existing photo field is never overwritten
       }
       if (patch.name !== undefined && !patch.name) return res.status(400).json({ error: 'Name cannot be empty.' });
       if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to update.' });
