@@ -1000,7 +1000,7 @@ let sacLoading=null;
 function sacLoadScript(){
   if(window.NSF_SAC)return Promise.resolve();
   if(sacLoading)return sacLoading;
-  const urls=["/admin/sac/sac-module.js?v=4",API+"/admin/sac/sac-module.js?v=4"];
+  const urls=["/admin/sac/sac-module.js?v=5",API+"/admin/sac/sac-module.js?v=5"];
   function tryLoad(i){
     return new Promise(function(res,rej){
       if(i>=urls.length){rej(new Error("AK-SAC module file could not be loaded. Check that admin/sac/sac-module.js is uploaded on the server (tried: "+urls.join(" , ")+")."));return}
@@ -1772,13 +1772,40 @@ function addRecordSearch(title, count){
     <div id="searchCount" class="small" style="margin-top:6px">${Number(count)||0} Record</div>
   </div>`;
 }
+function nsfSearchBlob(rec){
+  const out=[];
+  Object.keys(rec||{}).forEach(function(k){
+    const val=rec[k];
+    if(val==null||typeof val==="object"&&!Array.isArray(val))return;
+    if(/^(photoUrl|verificationUrl|verificationCode)$/.test(k))return;
+    const t=Array.isArray(val)?val.join(" "):String(val);
+    if(!t||t.length>400||/^data:|^\[file payload/.test(t))return;
+    out.push(t);
+  });
+  return out.join(" | ");
+}
+function nsfNorm(s){return String(s||"").toLocaleLowerCase("en-IN").replace(/\s+/g," ").trim()}
+function nsfMatchRecord(text,q){
+  const hay=nsfNorm(text);
+  const words=hay.split(/[^a-z0-9\u0900-\u097f]+/i).filter(Boolean);
+  return q.split(" ").every(function(tok){
+    if(!tok)return true;
+    if(tok.indexOf("@")>-1)return hay.includes(tok);
+    if(/^[0-9+\-]+$/.test(tok)&&tok.replace(/\D/g,"").length>=3)return hay.replace(/[\s\-]/g,"").includes(tok.replace(/[\s\-]/g,""));
+    return words.some(function(w){return w.startsWith(tok)});
+  });
+}
 function filterVisibleRecords(query){
-  const q=String(query||'').trim().toLocaleLowerCase('en-IN');
+  const q=nsfNorm(query);
   const cards=[...document.querySelectorAll('#content .item')];
   let shown=0;
-  cards.forEach(el=>{const match=!q||el.innerText.toLocaleLowerCase('en-IN').includes(q);el.style.display=match?'':'none';if(match)shown++;});
+  cards.forEach(el=>{
+    let text=el.getAttribute("data-search");
+    if(text==null){const c=el.cloneNode(true);c.querySelectorAll("button,select,option,script,style,.status,.actions,.vphoto-slot").forEach(n=>n.remove());text=c.textContent}
+    const match=!q||nsfMatchRecord(text,q);el.style.display=match?'':'none';if(match)shown++;
+  });
   const label=document.getElementById('searchCount');
-  if(label)label.textContent=`${shown} / ${cards.length} Record दिख रहे हैं`;
+  if(label)label.textContent=q?`${shown} / ${cards.length} Record मिले`:`${cards.length} Record`;
 }
 function docValue(x, keys){
   for(const k of keys){
@@ -2650,7 +2677,7 @@ async function manageInternshipAttendance(id){
 
 
 /* ---- Internship certificate: 10 design formats (dropdown on every student card) ---- */
-const NSF_INT_DESIGNS=["Royal Heritage","Emerald Noir","Saffron Sunrise","Midnight Luxe","Ruby Crown","Ocean Wave","Violet Regal","Forest Leaf","Classic Parchment","Graphite Modern"];
+const NSF_INT_DESIGNS=["Royal Heritage (आपका मूल)","Emerald Noir","Saffron Sunrise","Midnight Luxe","Ruby Crown","Ocean Wave","Violet Regal","Forest Leaf","Classic Parchment","Graphite Modern"];
 function nsfCertMenu(btn,id){
   const old=document.getElementById("nsfCertMenu");if(old){old.remove();if(old.dataset.for===String(id)+btn.textContent)return;}
   const r=btn.getBoundingClientRect(),m=document.createElement("div");m.id="nsfCertMenu";m.dataset.for=String(id)+btn.textContent;
@@ -2658,7 +2685,7 @@ function nsfCertMenu(btn,id){
   m.style.cssText="position:fixed;z-index:99998;left:"+Math.max(8,Math.min(r.left,window.innerWidth-276))+"px;top:"+top+"px;width:268px;max-height:"+h+"px;overflow:auto;background:#fff;border:1px solid #cfd8e3;border-radius:14px;padding:6px;box-shadow:0 16px 40px #0007";
   m.innerHTML='<div style="padding:6px 10px;font:700 11px/1.2 system-ui;color:#5d7087;text-transform:uppercase;letter-spacing:.06em">Certificate design चुनें</div>'+NSF_INT_DESIGNS.map(function(n,i){return '<button type="button" data-d="'+(i+1)+'" style="all:unset;display:block;box-sizing:border-box;width:100%;padding:10px 12px;border-radius:9px;cursor:pointer;font:600 14px/1.2 system-ui;color:#12263a">'+(i+1)+'. '+n+'</button>'}).join("");
   m.addEventListener("mouseover",function(e){const b=e.target.closest("button");[].forEach.call(m.querySelectorAll("button"),function(x){x.style.background=x===b?"#eef3f8":"transparent"})});
-  m.addEventListener("click",function(e){const b=e.target.closest("button[data-d]");if(!b)return;m.remove();nsfInternshipCert(id,Number(b.dataset.d))});
+  m.addEventListener("click",function(e){const b=e.target.closest("button[data-d]");if(!b)return;m.remove();generateApprovedInternshipCertificate(id,Number(b.dataset.d)-1)});
   document.body.appendChild(m);
   setTimeout(function(){document.addEventListener("click",function f(e){if(!m.contains(e.target)){m.remove()}document.removeEventListener("click",f)})},0);
 }
@@ -2676,7 +2703,7 @@ async function nsfInternshipCert(id,design){
     window.NSF_SAC.mount(wrap,{free:"internship",design:design,prefill:prefill,api:api,API:API,token:function(){return token},esc:esc,role:currentRole,onBack:function(){ov.remove()},backLabel:"✕ Close"});
   }catch(e){alert(e.message||e)}
 }
-async function generateApprovedInternshipCertificate(id){
+async function generateApprovedInternshipCertificate(id,theme){
  let x=internshipCache[id];if(!x){alert('Student record नहीं मिला।');return;}
  try{
   // Always re-read both sources before deciding certificate eligibility; avoid stale card/cache flags.
@@ -2741,12 +2768,24 @@ async function generateApprovedInternshipCertificate(id){
    verificationUrl,applicationId:Number(id),email:x.email||''
   };
   const record=existing?await api('/api/certificates/'+existing.id,{method:'PUT',body:JSON.stringify(certificate)}):await api('/api/certificates',{method:'POST',body:JSON.stringify(certificate)});
-  await downloadPremiumInternshipCertificate({...certificate,...record,studentPhoto,verificationUrl});
+  await downloadPremiumInternshipCertificate({...certificate,...record,studentPhoto,verificationUrl,theme:Number(theme)||0});
   alert('Nisha Seva Foundation Internship Certificate तैयार है। QR scan करके online verification देख सकते हैं।');
   refreshInternshipCard(id);
  }catch(e){alert('Certificate generate नहीं हुआ: '+e.message);}
 }
 
+const NSF_CERT_THEMES=[
+ {n:"Royal Heritage",navy:"#102c50",blue:"#245b9b",teal:"#087e83",gold:"#c49a45",ink:"#253448",muted:"#627184",bg:"#ffffff",qr:"#102c50",hf:"Georgia",bf:"Georgia",sf:"Arial"},
+ {n:"Emerald Noir",navy:"#ffe08a",blue:"#d4a537",teal:"#e9c46a",gold:"#d4a537",ink:"#e8f3ee",muted:"#9cc2b3",bg:"#06281f",qr:"#06281f",wm:0,hf:'"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif',bf:'"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif',sf:"Arial"},
+ {n:"Saffron Sunrise",navy:"#9a3412",blue:"#c2410c",teal:"#a65a10",gold:"#f59e0b",ink:"#3b1d0a",muted:"#8a5a2b",bg:"#fff8ec",qr:"#7c2a0c",hf:'"Trebuchet MS","Segoe UI",Tahoma,sans-serif',bf:"Georgia",sf:'"Trebuchet MS","Segoe UI",Tahoma,sans-serif'},
+ {n:"Midnight Luxe",navy:"#f4e1a1",blue:"#e0b865",teal:"#e8c76a",gold:"#e0b865",ink:"#e9e6dc",muted:"#a8a58f",bg:"#0f1224",qr:"#0f1224",wm:0,hf:'Garamond,"EB Garamond","Palatino Linotype",Georgia,serif',bf:'Garamond,"EB Garamond","Palatino Linotype",Georgia,serif',sf:"Arial"},
+ {n:"Ruby Crown",navy:"#7a1630",blue:"#a02a48",teal:"#8b2c4a",gold:"#e2b24a",ink:"#3a0d18",muted:"#8b5a66",bg:"#fdf7f4",qr:"#7a1630",hf:"Georgia",bf:"Georgia",sf:"Arial"},
+ {n:"Ocean Wave",navy:"#0a5d7a",blue:"#1fa3b8",teal:"#0e7f93",gold:"#1fa3b8",ink:"#0b2f3b",muted:"#4d7b88",bg:"#f3fafc",qr:"#0a5d7a",hf:'Verdana,"Segoe UI",sans-serif',bf:'"Trebuchet MS","Segoe UI",Tahoma,sans-serif',sf:'Verdana,"Segoe UI",sans-serif'},
+ {n:"Violet Regal",navy:"#43277a",blue:"#6b3fc4",teal:"#5b2fa8",gold:"#d9b45a",ink:"#2a1650",muted:"#7a6a9a",bg:"#faf7ff",qr:"#43277a",hf:'"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif',bf:'"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif',sf:"Arial"},
+ {n:"Forest Leaf",navy:"#14532d",blue:"#2f7d4f",teal:"#15803d",gold:"#b98a2c",ink:"#1c2b22",muted:"#5c7566",bg:"#f6faf4",qr:"#14532d",hf:'"Times New Roman",Times,serif',bf:'"Times New Roman",Times,serif',sf:"Arial"},
+ {n:"Classic Parchment",navy:"#4a2e12",blue:"#8a5a2b",teal:"#7a4a1c",gold:"#a8782f",ink:"#3b2a18",muted:"#7a6246",bg:"#f6ecd6",qr:"#4a2e12",hf:'Garamond,"EB Garamond","Palatino Linotype",Georgia,serif',bf:'Garamond,"EB Garamond","Palatino Linotype",Georgia,serif',sf:"Arial"},
+ {n:"Graphite Modern",navy:"#1f2937",blue:"#4b5563",teal:"#0f766e",gold:"#9aa3b2",ink:"#1f2937",muted:"#6b7280",bg:"#ffffff",qr:"#1f2937",hf:'"Trebuchet MS","Segoe UI",Tahoma,sans-serif',bf:'"Trebuchet MS","Segoe UI",Tahoma,sans-serif',sf:'"Trebuchet MS","Segoe UI",Tahoma,sans-serif'}
+];
 async function downloadPremiumInternshipCertificate(c){
  if(!window.PDFLib)throw new Error('PDF library load नहीं हुई।');
  if(!window.QRCode)throw new Error('QR Code library load नहीं हुई।');
@@ -2757,24 +2796,27 @@ async function downloadPremiumInternshipCertificate(c){
  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);
  const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Certificate canvas उपलब्ध नहीं है।');
  ctx.scale(scale,scale);
- const navy='#102c50',blue='#245b9b',teal='#087e83',gold='#c49a45',rose='#b45a70',ink='#253448',muted='#627184';
+ const TH=NSF_CERT_THEMES[Math.max(0,Math.min(9,Number(c.theme)||0))];
+ const {navy,blue,teal,gold,ink,muted}=TH;
+ const FM=f=>f==='Georgia'?TH.hf:f==='Arial'?TH.sf:f==='__body'?TH.bf:f;
+ const FAM=f=>{const m=FM(f);return m.indexOf(',')>-1?m:'"'+m+'"'};
  const orgAddress=String(window.NSF_CERT_ORG_ADDRESS||'PLOT NO. 4-5, VINAYAK VIHAR COLONY, NEAR BOYS HOSTEL, JAMWARAMGARH, JAIPUR - 303109');
  const cinNo=String(window.NSF_CERT_CIN||'CIN: CIN-96091RJ2025NPL108344');
  const orgContact=String(window.NSF_CERT_CONTACT||'OFFICE: 7568660017  |  EMAIL: Nishasevafoundation@gmail.com');
- const fontReady=async()=>{try{await document.fonts.load('14px Georgia');await document.fonts.load('bold 16px Georgia');await document.fonts.ready;}catch(_){}};
+ const fontReady=async()=>{try{for(const f of [TH.hf,TH.bf,TH.sf]){const fam=f.indexOf(',')>-1?f:'"'+f+'"';await document.fonts.load('14px '+fam);await document.fonts.load('bold 16px '+fam);await document.fonts.load('italic 14px '+fam);}await document.fonts.ready;}catch(_){}};
  await fontReady();
  const text=(value,x,y,size=12,color=ink,weight='400',align='left',font='Arial')=>{
-  ctx.save();ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.font=`${weight} ${size}px "${font}"`;ctx.fillText(String(value??''),x,y);ctx.restore();
+  ctx.save();ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.font=`${weight} ${size}px ${FAM(font)}`;ctx.fillText(String(value??''),x,y);ctx.restore();
  };
- const wrap=(value,maxWidth,size=12,weight='400',font='Georgia')=>{
+ const wrap=(value,maxWidth,size=12,weight='400',font='__body')=>{
   const words=String(value||'').replace(/\s+/g,' ').trim().split(' '),lines=[];let line='';
-  ctx.save();ctx.font=`${weight} ${size}px "${font}"`;
+  ctx.save();ctx.font=`${weight} ${size}px ${FAM(font)}`;
   for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width>maxWidth&&line){lines.push(line);line=word;}else line=next;}
   if(line)lines.push(line);ctx.restore();return lines;
  };
  const drawWrapped=(value,x,y,maxWidth,size=11.2,lineH=17,weight='400',color=ink,maxLines=5)=>{
   const lines=wrap(value,maxWidth,size,weight).slice(0,maxLines);
-  lines.forEach((line,i)=>text(line,x,y+i*lineH,size,color,weight,'left','Georgia'));
+  lines.forEach((line,i)=>text(line,x,y+i*lineH,size,color,weight,'left','__body'));
   return y+lines.length*lineH;
  };
  const loadLogo=async()=>{
@@ -2783,7 +2825,7 @@ async function downloadPremiumInternshipCertificate(c){
  };
  // Premium multi-line frame with clean geometric corner ornaments (no leaves).
  ctx.save();
- ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle=TH.bg;ctx.fillRect(0,0,W,H);
  ctx.strokeStyle=navy;ctx.lineWidth=3.2;ctx.strokeRect(17,17,W-34,H-34);
  ctx.strokeStyle=gold;ctx.lineWidth=1.25;ctx.strokeRect(25,25,W-50,H-50);
  ctx.strokeStyle=blue;ctx.lineWidth=.65;ctx.strokeRect(31,31,W-62,H-62);
@@ -2801,7 +2843,7 @@ async function downloadPremiumInternshipCertificate(c){
  ctx.restore();
  // Soft NSF logo watermark centered behind certificate content.
  const watermarkLogo=await loadLogo();
- if(watermarkLogo){ctx.save();ctx.globalAlpha=0.075;const wmSize=Math.min(W*0.42,H*0.42);ctx.drawImage(watermarkLogo,(W-wmSize)/2,(H-wmSize)/2,wmSize,wmSize);ctx.restore();}
+ if(watermarkLogo&&TH.wm!==0){ctx.save();ctx.globalAlpha=0.075;const wmSize=Math.min(W*0.42,H*0.42);ctx.drawImage(watermarkLogo,(W-wmSize)/2,(H-wmSize)/2,wmSize,wmSize);ctx.restore();}
  const student=String(c.studentName||c.name||'Student').trim();
  const father=String(c.fatherName||c.parentName||'').trim();
  const college=String(c.college||'').trim(),university=String(c.university||'').trim();
@@ -2826,8 +2868,11 @@ async function downloadPremiumInternshipCertificate(c){
  const p1=`This is to certify that ${student}${father?' S/o / D/o '+father:''}, a student of ${course||'________'} Course${semester?', Semester '+semester:''}${roll?', Roll No. '+roll:''}${college?', at '+college:''}${university?', affiliated to '+university:''}, has successfully completed the compulsory internship of minimum 120 hours during the academic year ${academic||'________'}, in partial fulfillment of the requirements of the NEP 2020 Undergraduate Curriculum.`;
  const p2=`The internship was carried out at Nisha Seva Foundation from ${start||'________'} to ${end||'________'}. During the internship period, the student was assigned duties and responsibilities relevant to the objectives of the internship and demonstrated sincerity, discipline, and satisfactory performance.`;
  let y=titleY+88;
- y=drawWrapped(p1,58,y,W-116,11.2,17,'400',ink,5)+18;
- y=drawWrapped(p2,58,y,W-116,11.2,17,'400',ink,4)+15;
+ let bs=11.2;const y0=y;
+ for(;;){const l1=wrap(p1,W-116,bs,'400').length,l2=wrap(p2,W-116,bs,'400').length;const end=y0+l1*17*(bs/11.2)+18+l2*17*(bs/11.2)+15+22;if(end<=H-170||bs<=9.2)break;bs-=.4;}
+ const lh=17*(bs/11.2);
+ y=drawWrapped(p1,58,y,W-116,bs,lh,'400',ink,6)+18;
+ y=drawWrapped(p2,58,y,W-116,bs,lh,'400',ink,5)+15;
  text(`VERIFIED INTERNSHIP HOURS: ${Number(c.attendance?.verifiedHours||c.attendance?.presentDays*(c.attendance?.hoursPerDay||0)||120)} HOURS`,W/2,y,10.5,teal,'bold','center','Arial');
  y+=22;
  text(`ATTENDANCE: ${Number(c.attendance?.presentDays||0)} / ${Number(c.attendance?.totalDays||21)} DAYS`,W/2,y,10,teal,'bold','center','Arial');
@@ -2836,7 +2881,7 @@ async function downloadPremiumInternshipCertificate(c){
  if(!/^https:\/\/[^ ]+/i.test(qrUrl))throw new Error('Certificate verification URL सही नहीं है।');
  const qrHost=document.createElement('div');qrHost.style.cssText='position:fixed;left:-10000px;top:-10000px;width:420px;height:420px;background:#fff';document.body.appendChild(qrHost);
  try{
-  new QRCode(qrHost,{text:qrUrl,width:420,height:420,colorDark:'#102c50',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+  new QRCode(qrHost,{text:qrUrl,width:420,height:420,colorDark:TH.qr,colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
   await new Promise(r=>setTimeout(r,250));
   const qrCanvas=qrHost.querySelector('canvas');if(!qrCanvas)throw new Error('QR Code generate नहीं हुआ।');
   const qs=62, qx=(W-qs)/2, qy=H-148;
@@ -3164,7 +3209,7 @@ function internshipCard(x){
  const documentButtons=`<button class="wf-id" onclick="downloadInternshipIdCard(${Number(x.id)})">🪪 Generate ID Card</button><button class="wf-edit" onclick="editInternshipApplication(${Number(x.id)})">✏️ Edit Application</button><button class="wf-download" onclick="downloadInternshipApplication(${Number(x.id)})">⬇ Download Application PDF</button>`;
  const attendanceButton=`<button class="wf-attendance" onclick="manageInternshipAttendance(${Number(x.id)})">📊 Manage 21-Day Attendance · ${presentDays}/21</button>`;
  const certificateButton=certificateReady
-  ?`<button class="wf-certificate" onclick="generateApprovedInternshipCertificate(${Number(x.id)})">🏅 Generate & Download Certificate + QR</button><button class="wf-certificate" onclick="nsfCertMenu(this,${Number(x.id)})">🎨 Certificate Designs (10) ▾</button>`
+  ?`<button class="wf-certificate" onclick="generateApprovedInternshipCertificate(${Number(x.id)},0)">🏅 Generate & Download Certificate + QR</button><button class="wf-certificate" onclick="nsfCertMenu(this,${Number(x.id)})">🎨 Certificate Designs (10) ▾</button>`
   :`<span class="workflow-lock">Certificate generation is available</span>`;
  const actionMarkup=`<div class="internship-action-zone">
   <div class="action-group"><div class="action-group-label">01 · Internship Approval</div>${adminButtons||'<span class="small" style="color:#c5d4e1">No internship action available</span>'}</div>
@@ -3667,8 +3712,29 @@ function downloadOfferLetterPDF(){
 const NSF_VOL_KEY="nsf_cache_volunteers_v1";
 function nsfVolCacheLoad(){try{const j=JSON.parse(localStorage.getItem(NSF_VOL_KEY)||"null");if(j&&Array.isArray(j.list)&&Date.now()-j.t<7*864e5)return j.list}catch(e){}return null}
 function nsfVolCacheSave(list){
+  list=list.map(function(v){const c=Object.assign({},v);delete c.photoUrl;return c});
   try{localStorage.setItem(NSF_VOL_KEY,JSON.stringify({t:Date.now(),list:list}))}
   catch(e){try{localStorage.setItem(NSF_VOL_KEY,JSON.stringify({t:Date.now(),list:list.map(function(v){const c=Object.assign({},v);delete c.photoUrl;return c})}))}catch(e2){try{localStorage.removeItem(NSF_VOL_KEY)}catch(e3){}}}
+}
+const nsfVolPhotos={};let nsfVolPhotoBusy=0;const nsfVolPhotoQ=[];
+function nsfVolPhoto(id){
+  id=Number(id);
+  if(Object.prototype.hasOwnProperty.call(nsfVolPhotos,id))return Promise.resolve(nsfVolPhotos[id]);
+  return api("/api/volunteers/"+id+"/photo").then(function(r){const p=(r&&r.photoUrl)||"";nsfVolPhotos[id]=p;return p}).catch(function(){return ""});
+}
+function nsfHydrateVolPhotos(){
+  const slots=[].slice.call(document.querySelectorAll("#content .vphoto-slot:not([data-done])"));
+  slots.forEach(function(slot){slot.setAttribute("data-done","1");nsfVolPhotoQ.push(slot)});
+  function pump(){
+    while(nsfVolPhotoBusy<3&&nsfVolPhotoQ.length){
+      const slot=nsfVolPhotoQ.shift();if(!document.body.contains(slot))continue;
+      nsfVolPhotoBusy++;
+      nsfVolPhoto(slot.getAttribute("data-vid")).then(function(p){
+        if(p&&document.body.contains(slot)){const im=slot.querySelector("img");im.src=p;slot.style.display="flex"}
+      }).finally(function(){nsfVolPhotoBusy--;pump()});
+    }
+  }
+  pump();
 }
 function nsfVolCacheClear(){try{localStorage.removeItem(NSF_VOL_KEY)}catch(e){}}
 const VOLUNTEER_PROTECTED=new Set(["id","status","volunteerId","verificationCode","verificationUrl","approvedAt","issuedAt","rejectedAt","revokedAt","photoUrl","submittedAt","createdAt"]);
@@ -3719,7 +3785,8 @@ function editVolunteer(id,focusPhoto){
    </form></div></div>`);
   const modal=document.getElementById("volunteerEditModal"),prev=document.getElementById("volPhotoPrev"),none=document.getElementById("volPhotoNone"),pmsg=document.getElementById("volPhotoMsg");
   function showPhoto(src){if(src){prev.src=src;prev.style.display="block";none.style.display="none"}else{prev.removeAttribute("src");prev.style.display="none";none.style.display="block"}}
-  showPhoto(v.photoUrl||"");
+  showPhoto(nsfVolPhotos[id]||"");
+  if(!Object.prototype.hasOwnProperty.call(nsfVolPhotos,Number(id)))nsfVolPhoto(id).then(function(p){if(newPhoto===undefined&&document.body.contains(modal))showPhoto(p)});
   function close(){modal.remove()}
   document.getElementById("volEditClose").onclick=close;document.getElementById("volEditCancel").onclick=close;
   document.getElementById("volPhotoFile").addEventListener("change",async function(ev){
@@ -3739,7 +3806,7 @@ function editVolunteer(id,focusPhoto){
     const msg=document.getElementById("volunteerEditMsg");msg.textContent="Saving…";
     try{
       const saved=await api("/api/volunteers/"+id,{method:"PUT",body:JSON.stringify({fields:fields})});
-      volunteerCache[id]=Object.assign({},v,saved);delete volunteerCache[id].ok;
+      volunteerCache[id]=Object.assign({},v,saved);delete volunteerCache[id].ok;if(Object.prototype.hasOwnProperty.call(saved,"photoUrl"))nsfVolPhotos[Number(id)]=saved.photoUrl||"";delete volunteerCache[id].photoUrl;
       nsfVolCacheSave(Object.keys(volunteerCache).map(k=>volunteerCache[k]));
       const card=document.querySelector('[data-volunteer-id="'+id+'"]');
       if(card){const h=document.createElement("div");h.innerHTML=volunteerCard(volunteerCache[id]);const fresh=h.firstElementChild;if(fresh)card.replaceWith(fresh)}
@@ -3754,6 +3821,7 @@ async function renderVolunteers(){
     volunteerCache = {};
     cachedList.forEach(v => { volunteerCache[v.id] = v; });
     content.innerHTML = `${addRecordSearch('Volunteers',cachedList.length)}<div class="row"><div><h2>Volunteer Applications</h2><span class="small">${cachedList.length} volunteer(s) · ⚡ saved copy दिख रही है, नया data आ रहा है…</span></div></div>` + cachedList.map(volunteerCard).join("");
+    nsfHydrateVolPhotos();
   } else {
     content.innerHTML = `
     <h2>Volunteers</h2>
@@ -3765,7 +3833,7 @@ async function renderVolunteers(){
   try{
 
     const data =
-      await api("/api/volunteers");
+      await api("/api/volunteers?summary=1");
 
     const volunteers =
       Array.isArray(data)
@@ -3817,6 +3885,7 @@ async function renderVolunteers(){
 
 
     content.innerHTML = html;
+    nsfHydrateVolPhotos();
 
   }
   catch(error){
@@ -3939,7 +4008,7 @@ function volunteerCard(v){
 
   return `
 
-    <div class="item" data-volunteer-id="${Number(v.id)}">
+    <div class="item" data-volunteer-id="${Number(v.id)}" data-search="${esc(nsfSearchBlob(v))}">
 
       <div class="row">
 
@@ -3968,14 +4037,10 @@ function volunteerCard(v){
       </div>
 
 
-      ${
-        v.photoUrl
-          ? `<div style="margin-top:12px;display:flex;align-items:center;gap:12px">
-               <img src="${esc(v.photoUrl)}" alt="Volunteer Photo" style="width:78px;height:96px;object-fit:cover;border-radius:10px;border:2px solid #d9a441;background:#f7f9fc">
-               <div class="small"><b>Volunteer Photo</b><br>Photo received with application.</div>
-             </div>`
-          : ""
-      }
+      <div class="vphoto-slot" data-vid="${Number(v.id)}" style="margin-top:12px;display:none;align-items:center;gap:12px">
+        <img alt="Volunteer Photo" style="width:78px;height:96px;object-fit:cover;border-radius:10px;border:2px solid #d9a441;background:#f7f9fc">
+        <div class="small"><b>Volunteer Photo</b><br>Photo received with application.</div>
+      </div>
 
       <div class="volunteer-info">
 
@@ -4240,13 +4305,14 @@ async function revokeVolunteer(id){
    ID CARD MODAL
    ========================================================= */
 
-function showIdCardById(id){
+async function showIdCardById(id){
   const volunteer = volunteerCache[id];
   if(!volunteer){
     alert("Volunteer record नहीं मिला। कृपया list refresh करें।");
     return;
   }
-  showIdCard(volunteer);
+  const ph = await nsfVolPhoto(id);
+  showIdCard(ph ? Object.assign({}, volunteer, {photoUrl: ph}) : volunteer);
 }
 
 function showIdCard(v){
