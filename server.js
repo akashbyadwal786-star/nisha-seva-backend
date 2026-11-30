@@ -2099,6 +2099,8 @@ app.post('/api/secretary/member-requests', requireAdmin, async (req,res) => {
     if(!name||!/^\d{10}$/.test(phone)) return res.status(400).json({error:'Member name and a 10-digit mobile number are required.'});
     if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({error:'Email address is invalid.'});
     const data={name,phone,email,address:String(body.address||'').trim().slice(0,300),reason:String(body.reason||'').trim().slice(0,3000)};
+    const photo=String(body.photo||'');
+    if(photo){ if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo)||photo.length>600000) return res.status(400).json({error:'Photo must be a JPG, PNG or WebP image (under about 400 KB).'}); data.photo=photo; }
     const result=await pool.query(`INSERT INTO nsf_secretary_records(category,data,status,created_by) VALUES('member_add_request',$1::jsonb,'pending_approval','secretary') RETURNING id,created_at`,[JSON.stringify(data)]);
     return res.status(201).json({ok:true,id:result.rows[0].id,status:'pending_approval',createdAt:result.rows[0].created_at});
   } catch(error) { console.error('SECRETARY MEMBER REQUEST ERROR:',error); return res.status(500).json({error:'Membership request could not be saved.'}); }
