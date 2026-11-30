@@ -842,7 +842,9 @@ const secretaryFeatures = [
   ["membership_certificates","Membership Certificates","Generate membership certificates","🏅"],
   ["appointment_letters","Appointment Letters","Prepare appointment letters","📜"],
   ["membership_receipts","Membership Receipts","Generate membership receipts","🧾"],
-  ["sac_module","AK-SAC Module","Members, ID cards, letters, certificates, receipts and themes","🗂"]
+  ["sac_module","AK-SAC Module","Members, ID cards, letters, certificates, receipts and themes","🗂"],
+  ["letters_generator","Letters Generator (10 formats)","NGO letters — details भरें, PDF / PNG / Print","✉️"],
+  ["internship_certificates","Internship Certificates (10 designs)","Student internship certificate — 10 designs","🎓"]
 ];
 let secretaryActiveFeature = "";
 
@@ -993,12 +995,12 @@ async function renderSecretaryPanel(){
       ${secretaryFeatures.map(f=>`<button class="easy-action nsf-secretary-card" onclick="secretaryOpenFeature('${f[0]}')"><span class="ea-icon">${f[3]}</span><span><b>${f[1]}</b></span></button>`).join("")}
     </div>`;
 }
-const SAC_KEYS={member_id_cards:{t:'id_card'},membership_certificates:{t:'certificate'},appointment_letters:{t:'appointment'},membership_receipts:{t:'receipt'},template_management:{tab:'themes'},sac_module:{}};
+const SAC_KEYS={member_id_cards:{t:'id_card'},membership_certificates:{t:'certificate'},appointment_letters:{t:'appointment'},membership_receipts:{t:'receipt'},template_management:{tab:'themes'},sac_module:{},letters_generator:{free:'letter'},internship_certificates:{free:'internship'}};
 let sacLoading=null;
 function sacLoadScript(){
   if(window.NSF_SAC)return Promise.resolve();
   if(sacLoading)return sacLoading;
-  const urls=["/admin/sac/sac-module.js?v=3",API+"/admin/sac/sac-module.js?v=3"];
+  const urls=["/admin/sac/sac-module.js?v=4",API+"/admin/sac/sac-module.js?v=4"];
   function tryLoad(i){
     return new Promise(function(res,rej){
       if(i>=urls.length){rej(new Error("AK-SAC module file could not be loaded. Check that admin/sac/sac-module.js is uploaded on the server (tried: "+urls.join(" , ")+")."));return}
@@ -1019,9 +1021,9 @@ async function sacOpen(key){
     await sacLoadScript();
     content.innerHTML="";
     const box=document.createElement("div");content.appendChild(box);
-    window.NSF_SAC.mount(box,{api:api,API:API,token:function(){return token},esc:esc,role:(typeof currentRole!=="undefined"?currentRole:""),initialType:cfg.t||"",initialTab:cfg.tab||"",onBack:(currentRole==="admin"?renderSiteSettings:renderSecretaryPanel)});
+    window.NSF_SAC.mount(box,{api:api,API:API,token:function(){return token},esc:esc,role:(typeof currentRole!=="undefined"?currentRole:""),initialType:cfg.t||"",initialTab:cfg.tab||"",free:cfg.free||"",onBack:(currentRole==="secretary"&&current!=="siteSettings"?renderSecretaryPanel:renderSiteSettings)});
   }catch(e){
-    content.innerHTML='<div class="row"><div><h2>AK-SAC Module</h2></div><button class="muted" onclick="(currentRole===&quot;admin&quot;?renderSiteSettings:renderSecretaryPanel)()">← Back</button></div><div class="error">'+esc(e.message||e)+'</div>';
+    content.innerHTML='<div class="row"><div><h2>AK-SAC Module</h2></div><button class="muted" onclick="(currentRole===&quot;secretary&quot;&amp;&amp;current!==&quot;siteSettings&quot;?renderSecretaryPanel:renderSiteSettings)()">← Back</button></div><div class="error">'+esc(e.message||e)+'</div>';
   }
 }
 async function secretaryOpenFeature(key){
@@ -1504,9 +1506,9 @@ async function render(){
     return;
   }
 
-  const coordinatorTabs = ["internships","internshipDocuments","studentPortal","projectSubmissions","studentImpactSuite"];
-  const secretaryTabs = ["secretaryPanel"];
-  const financeTabs = ["financeDashboard","financeDonations","financeIncome","financeExpenses","financeApprovals","financeLedger","financeAccounts","financeReconcile","financeReports","financeAudit"];
+  const coordinatorTabs = ["internships","internshipDocuments","studentPortal","projectSubmissions","studentImpactSuite","siteSettings"];
+  const secretaryTabs = ["secretaryPanel","siteSettings"];
+  const financeTabs = ["siteSettings","financeDashboard","financeDonations","financeIncome","financeExpenses","financeApprovals","financeLedger","financeAccounts","financeReconcile","financeReports","financeAudit"];
   if(currentRole === "secretary" && !secretaryTabs.includes(current)) current = "secretaryPanel";
   if(currentRole === "coordinator" && !coordinatorTabs.includes(current)) current = "internships";
   if(currentRole === "treasurer" && !financeTabs.includes(current)) current = "financeDashboard";
@@ -1563,6 +1565,10 @@ async function render(){
   `;
 
 
+  if(current === "siteSettings"){
+    renderSiteSettings();
+    return;
+  }
   if(currentRole === "secretary"){
     await renderSecretaryPanel();
     return;
@@ -2244,7 +2250,66 @@ async function saveQuickContent(){
    NORMAL EDITOR
    ========================================================= */
 
+const NSF_REC_FORM=new Set(["events","documents","donors","members","contactMessages","newsletter"]);
+const NSF_REC_DEFAULTS={events:["title","date","location","description","image"],documents:["title","category","description","fileUrl"],donors:["name","amount","message"],members:[],contactMessages:[],newsletter:[]};
+function nsfRecordForm(x){
+  x=x&&typeof x==="object"?x:{};
+  const sec=current,isEdit=x.id!==undefined&&x.id!==null,PH="[file payload omitted from list view]";
+  const keys=isEdit?Object.keys(x).filter(k=>k!=="id"&&x[k]!==PH&&!/^(createdAt|submittedAt)$/.test(k)):NSF_REC_DEFAULTS[sec].slice();
+  const isImg=k=>/(image|photo|picture|logo|cover|thumbnail)/i.test(k);
+  const st='display:block;width:100%;margin-top:6px;padding:11px;border:1px solid #d5dfe7;border-radius:10px;font:inherit;box-sizing:border-box;background:#fff;color:#12263a';
+  function control(k,val){
+    const kind=val!==null&&typeof val==="object"?(Array.isArray(val)?"arr":"json"):(typeof val==="number"?"num":(typeof val==="boolean"?"bool":"str"));
+    const label=internshipFieldLabel(k);
+    if(isImg(k)&&kind==="str"){
+      return `<div class="nsf-rec-f" style="margin:14px 0 0"><b>${esc(label)}</b><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:6px"><img data-rprev style="width:96px;height:80px;object-fit:cover;border-radius:10px;border:1px solid #d5dfe7;background:#f4f7fb;${val?"":"display:none"}" ${val?'src="'+esc(val)+'"':""} alt=""><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="muted" style="cursor:pointer;padding:9px 13px;border-radius:10px;font-weight:700;display:inline-block">📷 फोटो बदलें<input type="file" accept="image/jpeg,image/png,image/webp" data-rfile hidden></label><button type="button" class="muted" data-rclear>🗑 हटाएँ</button></div></div><input type="hidden" data-rkey="${esc(k)}" data-rkind="str" value="${esc(val)}"><input data-rurl placeholder="या फोटो / file का URL" value="${val&&!/^data:/.test(val)?esc(val):""}" style="${st}"></div>`;
+    }
+    const v=kind==="arr"?val.join(", "):(kind==="json"?JSON.stringify(val,null,2):(val==null?"":val));
+    let ctl;
+    if(kind==="bool")ctl=`<select data-rkey="${esc(k)}" data-rkind="bool" style="${st}"><option value="true"${val?" selected":""}>Yes</option><option value="false"${val?"":" selected"}>No</option></select>`;
+    else if(kind==="json"||(kind==="str"&&(String(v).length>80||/description|message|details|content|note|about/i.test(k))))ctl=`<textarea data-rkey="${esc(k)}" data-rkind="${kind}" rows="${kind==="json"?6:4}" style="${st}">${esc(v)}</textarea>`;
+    else ctl=`<input data-rkey="${esc(k)}" data-rkind="${kind}" type="${kind==="num"?"number":"text"}" ${kind==="num"?'step="any"':""} value="${esc(v)}" style="${st}">`;
+    return `<label class="nsf-rec-f" style="display:block;margin:14px 0 0;font-weight:700">${esc(label)}${ctl}</label>`;
+  }
+  document.getElementById("nsfRecModal")?.remove();
+  document.body.insertAdjacentHTML("beforeend",`<div class="modal" id="nsfRecModal"><div class="modalbox" style="max-width:860px"><div class="row"><div><h2>${isEdit?"✏️ Record Edit":"＋ New Record"}</h2><p class="small">जानकारी बदलकर नीचे <b>Save</b> दबाएँ।</p></div><button type="button" class="muted" id="nsfRecClose">✕ Close</button></div><form id="nsfRecForm"><div id="nsfRecFields">${keys.map(k=>control(k,x[k]===undefined?"":x[k])).join("")||'<div class="small">कोई field नहीं मिला — नीचे से field जोड़ें।</div>'}</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:16px;padding-top:12px;border-top:1px dashed #d5dfe7"><input id="nsfRecNewKey" placeholder="नया field नाम (जैसे city)" style="flex:1;min-width:180px;padding:10px;border:1px solid #d5dfe7;border-radius:10px;font:inherit;background:#fff;color:#12263a"><button type="button" class="muted" id="nsfRecAdd">＋ Field जोड़ें</button></div>
+   <div class="actions" style="margin-top:18px"><button class="primary" type="submit">💾 Save</button><button type="button" class="muted" id="nsfRecCancel">Cancel</button></div><div id="nsfRecMsg" class="small" style="margin-top:10px"></div></form></div></div>`);
+  const modal=document.getElementById("nsfRecModal"),box=document.getElementById("nsfRecFields"),msg=document.getElementById("nsfRecMsg");
+  const close=()=>modal.remove();
+  document.getElementById("nsfRecClose").onclick=close;document.getElementById("nsfRecCancel").onclick=close;
+  document.getElementById("nsfRecAdd").onclick=function(){
+    const inp=document.getElementById("nsfRecNewKey"),k=inp.value.trim().replace(/[^A-Za-z0-9_]/g,"");
+    if(!k||k==="id"){msg.textContent="सही field नाम लिखें (अक्षर / अंक / _)।";return}
+    if(box.querySelector('[data-rkey="'+k+'"]')){msg.textContent="यह field पहले से है।";return}
+    box.insertAdjacentHTML("beforeend",control(k,""));inp.value="";msg.textContent="";
+  };
+  box.addEventListener("input",function(ev){const u=ev.target.closest("[data-rurl]");if(!u)return;const f=u.closest(".nsf-rec-f"),h=f.querySelector("[data-rkey]"),im=f.querySelector("[data-rprev]");h.value=u.value.trim();if(h.value){im.src=h.value;im.style.display=""}else im.style.display="none"});
+  box.addEventListener("change",async function(ev){
+    const fi=ev.target.closest("[data-rfile]");if(!fi||!fi.files[0])return;
+    const f=fi.closest(".nsf-rec-f"),h=f.querySelector("[data-rkey]"),im=f.querySelector("[data-rprev]");
+    try{msg.textContent="फोटो तैयार हो रही है…";const d=await nsfCompressPhoto(fi.files[0],140*1024);h.value=d;im.src=d;im.style.display="";f.querySelector("[data-rurl]").value="";msg.textContent="नई फोटो तैयार है — Save दबाएँ।"}catch(e){msg.textContent=e.message}
+  });
+  box.addEventListener("click",function(ev){const c=ev.target.closest("[data-rclear]");if(!c)return;const f=c.closest(".nsf-rec-f");f.querySelector("[data-rkey]").value="";f.querySelector("[data-rurl]").value="";f.querySelector("[data-rprev]").style.display="none"});
+  document.getElementById("nsfRecForm").addEventListener("submit",async function(ev){
+    ev.preventDefault();const obj={};
+    try{
+      box.querySelectorAll("[data-rkey]").forEach(function(el){
+        const k=el.getAttribute("data-rkey"),kind=el.getAttribute("data-rkind"),raw=el.value;
+        if(kind==="num")obj[k]=raw===""?"":Number(raw);
+        else if(kind==="bool")obj[k]=raw==="true";
+        else if(kind==="arr")obj[k]=raw.split(",").map(t=>t.trim()).filter(Boolean);
+        else if(kind==="json"){try{obj[k]=raw.trim()?JSON.parse(raw):null}catch(e){throw new Error(internshipFieldLabel(k)+": JSON सही नहीं है")}}
+        else obj[k]=raw.trim();
+      });
+      msg.textContent="Saving…";
+      await api(isEdit?"/api/"+sec+"/"+x.id:"/api/"+sec,{method:isEdit?"PUT":"POST",body:JSON.stringify(obj)});
+      close();render();
+    }catch(e){msg.textContent="Save नहीं हुआ: "+e.message}
+  });
+}
 function editor(x){
+  if(NSF_REC_FORM.has(current)){nsfRecordForm(x);return;}
   if(['programs','impactLocations','missions','certificates','impactStories','communityEvents','knowledgeLibrary'].includes(current)){communityContentEditor(x);return;}
 
   x = x || {
@@ -2584,6 +2649,33 @@ async function manageInternshipAttendance(id){
 }
 
 
+/* ---- Internship certificate: 10 design formats (dropdown on every student card) ---- */
+const NSF_INT_DESIGNS=["Royal Heritage","Emerald Noir","Saffron Sunrise","Midnight Luxe","Ruby Crown","Ocean Wave","Violet Regal","Forest Leaf","Classic Parchment","Graphite Modern"];
+function nsfCertMenu(btn,id){
+  const old=document.getElementById("nsfCertMenu");if(old){old.remove();if(old.dataset.for===String(id)+btn.textContent)return;}
+  const r=btn.getBoundingClientRect(),m=document.createElement("div");m.id="nsfCertMenu";m.dataset.for=String(id)+btn.textContent;
+  const h=Math.min(window.innerHeight*0.7,430),top=Math.max(8,Math.min(r.bottom+4,window.innerHeight-h-8));
+  m.style.cssText="position:fixed;z-index:99998;left:"+Math.max(8,Math.min(r.left,window.innerWidth-276))+"px;top:"+top+"px;width:268px;max-height:"+h+"px;overflow:auto;background:#fff;border:1px solid #cfd8e3;border-radius:14px;padding:6px;box-shadow:0 16px 40px #0007";
+  m.innerHTML='<div style="padding:6px 10px;font:700 11px/1.2 system-ui;color:#5d7087;text-transform:uppercase;letter-spacing:.06em">Certificate design चुनें</div>'+NSF_INT_DESIGNS.map(function(n,i){return '<button type="button" data-d="'+(i+1)+'" style="all:unset;display:block;box-sizing:border-box;width:100%;padding:10px 12px;border-radius:9px;cursor:pointer;font:600 14px/1.2 system-ui;color:#12263a">'+(i+1)+'. '+n+'</button>'}).join("");
+  m.addEventListener("mouseover",function(e){const b=e.target.closest("button");[].forEach.call(m.querySelectorAll("button"),function(x){x.style.background=x===b?"#eef3f8":"transparent"})});
+  m.addEventListener("click",function(e){const b=e.target.closest("button[data-d]");if(!b)return;m.remove();nsfInternshipCert(id,Number(b.dataset.d))});
+  document.body.appendChild(m);
+  setTimeout(function(){document.addEventListener("click",function f(e){if(!m.contains(e.target)){m.remove()}document.removeEventListener("click",f)})},0);
+}
+async function nsfInternshipCert(id,design){
+  const x=internshipCache[id]||{};
+  function iso(v){const d=new Date(v);return v&&!isNaN(d)?d.toISOString().slice(0,10):""}
+  const interests=Array.isArray(x.interests)?x.interests.join(", "):String(x.interests||"");
+  const from=iso(x.approvedAt||x.issuedAt||x.applicationDate||x.createdAt);
+  const prefill={name:x.studentName||x.name||"",college:x.collegeName||x.educationCollege||x.university||"",course:[x.className,x.yearSemester].filter(Boolean).join(" · "),internId:x.internshipId||x.referenceNo||"",domain:interests||x.otherInterest||"Community Service & Social Work",from:from,to:iso(new Date()),grade:"Excellent"};
+  try{
+    await sacLoadScript();
+    const old=document.getElementById("nsfCertOv");if(old)old.remove();
+    const ov=document.createElement("div");ov.id="nsfCertOv";ov.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(8,20,35,.62);overflow:auto;padding:12px";
+    const wrap=document.createElement("div");wrap.style.cssText="max-width:1180px;margin:0 auto";ov.appendChild(wrap);document.body.appendChild(ov);
+    window.NSF_SAC.mount(wrap,{free:"internship",design:design,prefill:prefill,api:api,API:API,token:function(){return token},esc:esc,role:currentRole,onBack:function(){ov.remove()},backLabel:"✕ Close"});
+  }catch(e){alert(e.message||e)}
+}
 async function generateApprovedInternshipCertificate(id){
  let x=internshipCache[id];if(!x){alert('Student record नहीं मिला।');return;}
  try{
@@ -3072,7 +3164,7 @@ function internshipCard(x){
  const documentButtons=`<button class="wf-id" onclick="downloadInternshipIdCard(${Number(x.id)})">🪪 Generate ID Card</button><button class="wf-edit" onclick="editInternshipApplication(${Number(x.id)})">✏️ Edit Application</button><button class="wf-download" onclick="downloadInternshipApplication(${Number(x.id)})">⬇ Download Application PDF</button>`;
  const attendanceButton=`<button class="wf-attendance" onclick="manageInternshipAttendance(${Number(x.id)})">📊 Manage 21-Day Attendance · ${presentDays}/21</button>`;
  const certificateButton=certificateReady
-  ?`<button class="wf-certificate" onclick="generateApprovedInternshipCertificate(${Number(x.id)})">🏅 Generate & Download Certificate + QR</button>`
+  ?`<button class="wf-certificate" onclick="generateApprovedInternshipCertificate(${Number(x.id)})">🏅 Generate & Download Certificate + QR</button><button class="wf-certificate" onclick="nsfCertMenu(this,${Number(x.id)})">🎨 Certificate Designs (10) ▾</button>`
   :`<span class="workflow-lock">Certificate generation is available</span>`;
  const actionMarkup=`<div class="internship-action-zone">
   <div class="action-group"><div class="action-group-label">01 · Internship Approval</div>${adminButtons||'<span class="small" style="color:#c5d4e1">No internship action available</span>'}</div>
@@ -3571,12 +3663,103 @@ function downloadOfferLetterPDF(){
     }catch(err){console.error(err);alert('Offer Letter PDF generate नहीं हो सकी: '+err.message);}
   })();
 }
+/* ---- Volunteer cache (stale-while-revalidate) + edit form ---- */
+const NSF_VOL_KEY="nsf_cache_volunteers_v1";
+function nsfVolCacheLoad(){try{const j=JSON.parse(localStorage.getItem(NSF_VOL_KEY)||"null");if(j&&Array.isArray(j.list)&&Date.now()-j.t<7*864e5)return j.list}catch(e){}return null}
+function nsfVolCacheSave(list){
+  try{localStorage.setItem(NSF_VOL_KEY,JSON.stringify({t:Date.now(),list:list}))}
+  catch(e){try{localStorage.setItem(NSF_VOL_KEY,JSON.stringify({t:Date.now(),list:list.map(function(v){const c=Object.assign({},v);delete c.photoUrl;return c})}))}catch(e2){try{localStorage.removeItem(NSF_VOL_KEY)}catch(e3){}}}
+}
+function nsfVolCacheClear(){try{localStorage.removeItem(NSF_VOL_KEY)}catch(e){}}
+const VOLUNTEER_PROTECTED=new Set(["id","status","volunteerId","verificationCode","verificationUrl","approvedAt","issuedAt","rejectedAt","revokedAt","photoUrl","submittedAt","createdAt"]);
+function nsfCompressPhoto(file,maxBytes){
+  maxBytes=maxBytes||95*1024;
+  return new Promise(function(res,rej){
+    if(!file||!/^image\//.test(file.type)){rej(new Error("कृपया JPG / PNG / WEBP फोटो चुनें।"));return}
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=function(){
+      let max=640,q=.88,out="";
+      for(let i=0;i<12;i++){
+        const r=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement("canvas");
+        c.width=Math.max(1,Math.round(img.width*r));c.height=Math.max(1,Math.round(img.height*r));
+        const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
+        out=c.toDataURL("image/jpeg",q);
+        if(Math.floor(out.length*3/4)<=maxBytes)break;
+        if(q>.5)q-=.1;else max=Math.round(max*.8);
+      }
+      URL.revokeObjectURL(url);
+      if(Math.floor(out.length*3/4)>maxBytes+30*1024)rej(new Error("फोटो बहुत बड़ी है, छोटी फोटो चुनें।"));else res(out);
+    };
+    img.onerror=function(){URL.revokeObjectURL(url);rej(new Error("यह फोटो पढ़ी नहीं जा सकी।"))};
+    img.src=url;
+  });
+}
+function editVolunteer(id,focusPhoto){
+  const v=volunteerCache[id];if(!v){alert("Volunteer record नहीं मिला।");return}
+  const old=document.getElementById("volunteerEditModal");if(old)old.remove();
+  let newPhoto=undefined; // undefined = unchanged, "" = removed, data URL = replaced
+  const keys=Object.keys(v).filter(k=>!VOLUNTEER_PROTECTED.has(k)&&v[k]!=="[file payload omitted from list view]"&&(v[k]===null||typeof v[k]!=="object"||Array.isArray(v[k])));
+  const longKeys=/message|skills|area|address|note|about|why|experience|interest|reason|description/i;
+  const inputs=keys.map(function(k){
+    const val=Array.isArray(v[k])?v[k].join(", "):(v[k]==null?"":v[k]);
+    const label=internshipFieldLabel(k);
+    const st='display:block;width:100%;margin-top:6px;padding:11px;border:1px solid #d5dfe7;border-radius:10px;font:inherit;box-sizing:border-box;background:#fff;color:#12263a';
+    let ctl;
+    if(k==="gender")ctl='<select data-vkey="'+esc(k)+'" style="'+st+'">'+["","Male","Female","Other"].concat(["Male","Female","Other"].includes(val)||!val?[]:[val]).map(o=>'<option'+(o===val?' selected':'')+'>'+esc(o)+'</option>').join("")+'</select>';
+    else if(longKeys.test(k)||String(val).length>70)ctl='<textarea data-vkey="'+esc(k)+'" rows="3" style="'+st+'">'+esc(val)+'</textarea>';
+    else ctl='<input data-vkey="'+esc(k)+'" value="'+esc(val)+'" style="'+st+'">';
+    return '<label style="display:block;margin:12px 0 0;font-weight:700">'+esc(label)+ctl+'</label>';
+  }).join("");
+  document.body.insertAdjacentHTML("beforeend",`<div class="modal" id="volunteerEditModal"><div class="modalbox" style="max-width:860px"><div class="row"><div><h2>✏️ Volunteer Form Edit</h2><p class="small">सभी जानकारी और फोटो बदल सकते हैं। Status / Volunteer ID सुरक्षित रहते हैं।</p></div><button type="button" class="muted" id="volEditClose">✕ Close</button></div>
+   <form id="volunteerEditForm">
+    <div id="volPhotoBox" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:14px;border:1px dashed #cdd7e2;border-radius:14px;margin-top:8px"><img id="volPhotoPrev" alt="Volunteer Photo" style="width:96px;height:118px;object-fit:cover;border-radius:12px;border:2px solid #d9a441;background:#f4f7fb;display:none"><div id="volPhotoNone" class="small" style="display:none">फोटो नहीं है</div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="muted" style="cursor:pointer;padding:10px 14px;border-radius:10px;font-weight:700;display:inline-block">📷 फोटो बदलें / जोड़ें<input id="volPhotoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><button type="button" class="muted" id="volPhotoRemove">🗑 फोटो हटाएँ</button></div><div id="volPhotoMsg" class="small" style="flex-basis:100%"></div></div>
+    ${inputs}
+    <div class="actions" style="margin-top:18px"><button class="primary" type="submit">💾 Save Changes</button><button type="button" class="muted" id="volEditCancel">Cancel</button></div><div id="volunteerEditMsg" class="small" style="margin-top:10px"></div>
+   </form></div></div>`);
+  const modal=document.getElementById("volunteerEditModal"),prev=document.getElementById("volPhotoPrev"),none=document.getElementById("volPhotoNone"),pmsg=document.getElementById("volPhotoMsg");
+  function showPhoto(src){if(src){prev.src=src;prev.style.display="block";none.style.display="none"}else{prev.removeAttribute("src");prev.style.display="none";none.style.display="block"}}
+  showPhoto(v.photoUrl||"");
+  function close(){modal.remove()}
+  document.getElementById("volEditClose").onclick=close;document.getElementById("volEditCancel").onclick=close;
+  document.getElementById("volPhotoFile").addEventListener("change",async function(ev){
+    const f=ev.target.files&&ev.target.files[0];if(!f)return;pmsg.textContent="फोटो तैयार हो रही है…";
+    try{newPhoto=await nsfCompressPhoto(f);showPhoto(newPhoto);pmsg.textContent="नई फोटो तैयार है ("+Math.round(newPhoto.length*3/4/1024)+" KB) — Save दबाएँ।"}catch(e){pmsg.textContent=e.message}
+  });
+  document.getElementById("volPhotoRemove").onclick=function(){newPhoto="";showPhoto("");pmsg.textContent="फोटो हटेगी — Save दबाएँ।"};
+  if(focusPhoto)setTimeout(function(){const b=document.getElementById("volPhotoBox");if(b&&b.scrollIntoView)b.scrollIntoView({block:"center"})},50);
+  document.getElementById("volunteerEditForm").addEventListener("submit",async function(ev){
+    ev.preventDefault();
+    const fields={};
+    modal.querySelectorAll("[data-vkey]").forEach(function(el){
+      const k=el.getAttribute("data-vkey"),prior=v[k],val=el.value.trim();
+      fields[k]=Array.isArray(prior)?val.split(",").map(x=>x.trim()).filter(Boolean):val;
+    });
+    if(newPhoto!==undefined)fields.photoUrl=newPhoto;
+    const msg=document.getElementById("volunteerEditMsg");msg.textContent="Saving…";
+    try{
+      const saved=await api("/api/volunteers/"+id,{method:"PUT",body:JSON.stringify({fields:fields})});
+      volunteerCache[id]=Object.assign({},v,saved);delete volunteerCache[id].ok;
+      nsfVolCacheSave(Object.keys(volunteerCache).map(k=>volunteerCache[k]));
+      const card=document.querySelector('[data-volunteer-id="'+id+'"]');
+      if(card){const h=document.createElement("div");h.innerHTML=volunteerCard(volunteerCache[id]);const fresh=h.firstElementChild;if(fresh)card.replaceWith(fresh)}
+      close();
+    }catch(e){msg.textContent="Save नहीं हुआ: "+e.message}
+  });
+}
 async function renderVolunteers(){
 
-  content.innerHTML = `
+  const cachedList = nsfVolCacheLoad();
+  if(cachedList && cachedList.length){
+    volunteerCache = {};
+    cachedList.forEach(v => { volunteerCache[v.id] = v; });
+    content.innerHTML = `${addRecordSearch('Volunteers',cachedList.length)}<div class="row"><div><h2>Volunteer Applications</h2><span class="small">${cachedList.length} volunteer(s) · ⚡ saved copy दिख रही है, नया data आ रहा है…</span></div></div>` + cachedList.map(volunteerCard).join("");
+  } else {
+    content.innerHTML = `
     <h2>Volunteers</h2>
     <p>Loading volunteers...</p>
   `;
+  }
 
 
   try{
@@ -3591,6 +3774,7 @@ async function renderVolunteers(){
 
     volunteerCache = {};
     volunteers.forEach(v => { volunteerCache[v.id] = v; });
+    nsfVolCacheSave(volunteers);
 
 
     let html = `
@@ -3750,11 +3934,12 @@ function volunteerCard(v){
   }
 
 
+  actions += `<button class="muted" onclick="editVolunteer(${Number(v.id)})">✏️ Edit</button><button class="muted" onclick="editVolunteer(${Number(v.id)},true)">📷 Edit Photo</button>`;
   actions += `<button class="danger" onclick="deleteAdminRecord('volunteers',${Number(v.id)},'volunteer application')">🗑 Delete</button>`;
 
   return `
 
-    <div class="item">
+    <div class="item" data-volunteer-id="${Number(v.id)}">
 
       <div class="row">
 
@@ -5061,7 +5246,10 @@ window.renderSiteSettings=function(){
   var o=load();
   var sw='<button type="button" class="nsf-ss-swatch" data-ss="theme" data-v="default" aria-pressed="'+(o.theme==="default")+'"><div class="nsf-ss-chips"><i style="background:#08111d"></i><i style="background:#d8aa55"></i><i style="background:#172638"></i></div><span>Command Center</span><em>Default · Dark</em></button>'+
   THEMES.map(function(t){return '<button type="button" class="nsf-ss-swatch" data-ss="theme" data-v="'+t.id+'" aria-pressed="'+(o.theme===t.id)+'"><div class="nsf-ss-chips"><i style="background:'+t.sw[0]+'"></i><i style="background:'+t.sw[1]+'"></i><i style="background:'+t.sw[2]+'"></i></div><span>'+e(t.name)+'</span><em>'+(t.kind==="dark"?"Dark":"Light")+'</em></button>';}).join("");
-  var ak=[["sac_module","🗂 AK-SAC Module (Members & Documents)"],["member_id_cards","🪪 ID Cards"],["appointment_letters","📜 Appointment Letters"],["membership_certificates","🏅 Membership Certificates"],["membership_receipts","🧾 Receipts"],["template_management","🎨 Document Themes (10 themes)"]];
+  var role=(typeof currentRole!=="undefined"?currentRole:"admin");
+  var ak=[["sac_module","🗂 AK-SAC Module (Members & Documents)"],["member_id_cards","🪪 ID Cards"],["appointment_letters","📜 Appointment Letters"],["membership_certificates","🏅 Membership Certificates"],["membership_receipts","🧾 Receipts"],["letters_generator","✉️ Official Letters (10 formats)"],["internship_certificates","🎓 Internship Certificates (10 designs)"],["template_management","🎨 Document Themes (10 themes)"]];
+  if(role==="coordinator")ak=ak.filter(function(a){return a[0]==="internship_certificates"});
+  if(role==="treasurer")ak=[];
   var extra=(window.nsfSiteSettingsSections||[]).map(function(sec){return '<div class="nsf-ss-card" data-sec="'+e(sec.id)+'"><h3>'+e(sec.icon||"")+' '+e(sec.title)+'</h3><div class="nsf-ss-body"></div></div>';}).join("");
   content.innerHTML='<div class="nsf-site-settings">'+
    '<div class="nsf-ss-head"><div><h2>⚙️ Site Settings</h2><div class="small">Admin panel themes, style और नए features एक ही जगह। (Appearance इसी browser/device में save होती है।)</div></div><button type="button" class="muted" id="nsfSsReset">↺ Reset to default</button></div>'+
@@ -5072,7 +5260,7 @@ window.renderSiteSettings=function(){
    '<div class="nsf-ss-row-l">Corners</div>'+opt("round",[["sharp","Sharp"],["normal","Normal"],["soft","Extra round"]],o.round)+
    '<div class="nsf-ss-row-l">Text size</div>'+opt("font",[["small","Small"],["normal","Normal"],["large","Large"]],o.font)+
    '</div>'+
-   '<div class="nsf-ss-card"><h3>🗂 AK-SAC Features</h3><div class="small">Members directory, ID card, letter, certificate, receipt और document themes।</div><div class="nsf-ss-grid">'+ak.map(function(a){return '<button type="button" class="muted" data-sac="'+a[0]+'">'+a[1]+'</button>';}).join("")+'</div></div>'+
+   (ak.length?'<div class="nsf-ss-card"><h3>🗂 AK-SAC Features</h3><div class="small">Members directory, ID card, letters, certificates, receipt और document themes।</div><div class="nsf-ss-grid">'+ak.map(function(a){return '<button type="button" class="muted" data-sac="'+a[0]+'">'+a[1]+'</button>';}).join("")+'</div></div>':'')+
    '<div class="nsf-ss-card"><h3>🚀 आने वाले Features</h3><div class="small">नए features और themes जुड़ते ही यहीं दिखेंगे।</div></div>'+extra+
    '</div>';
   var root=content.querySelector(".nsf-site-settings");
