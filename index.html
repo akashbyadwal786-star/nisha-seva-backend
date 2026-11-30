@@ -2902,6 +2902,174 @@ html body :is(header#site-header,footer) .logo .nsf-brand .nb-s{animation-delay:
 html body :is(header#site-header,footer) .logo .nsf-brand .nb-f{animation-delay:1s}
 @keyframes nbNeon{0%,100%{filter:brightness(1.05)}45%{filter:brightness(1.35)}50%{filter:brightness(.82)}53%{filter:brightness(1.4)}58%{filter:brightness(1.1)}}
 @media(prefers-reduced-motion:reduce){html body .logo .nsf-brand .nb-w{animation:none}}
+/* ===== mobile: Donate lives in the menu, so the title gets the whole bar and stays readable ===== */
+@media(max-width:560px){
+ html body header#site-header .donate-btn{display:none!important}
+ html body header#site-header .logo{flex:1 1 auto!important;min-width:0!important;max-width:none!important}
+ html body header#site-header .logo .nsf-brand{font-size:clamp(.7rem,4.3vw,1.08rem)!important;letter-spacing:.03em;gap:.34em}
+ html body header#site-header .logo .nsf-brand .nsf-title-char{text-shadow:0 0 1px #fff,0 0 4px rgba(var(--g),1),0 0 10px rgba(var(--g),.75)!important;font-weight:800!important}
+}
+@media(max-width:350px){html body header#site-header .logo .nsf-brand{font-size:.775rem!important;letter-spacing:.01em}}
+/* ===== neon removed: same colours, clean flat text (hover letter-dance kept) ===== */
+html body :is(header#site-header,footer) .logo .nsf-brand .nb-w{animation:none!important;filter:none!important}
+html body :is(header#site-header,footer) .logo .nsf-brand .nsf-title-char,html body header#site-header .logo .nsf-brand .nsf-title-char{text-shadow:0 1px 2px rgba(0,0,0,.55)!important;filter:none!important}
+/* ===== richer header ===== */
+html body header#site-header{background:radial-gradient(520px 140px at 88% 0,rgba(232,185,94,.30),transparent 70%),radial-gradient(480px 160px at 12% 120%,rgba(60,200,150,.28),transparent 70%),linear-gradient(100deg,#06201a 0%,#0c4a3a 45%,#13806a 100%)!important;border-bottom:0!important;box-shadow:0 10px 30px rgba(4,24,18,.45)!important;position:relative}
+html body header#site-header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#E8B95E,#ffe9a8 30%,#E8B95E 55%,#3cc79a 100%);pointer-events:none}
+html body header#site-header nav.links>a,html body header#site-header .nsf-dd-btn{color:#f3fbf7!important}
+/* ===== Sub-pages: Community Hub (single page) + Organization (Team Leaders / Board / Members) ===== */
+#nsfCommunityHub,#founder-president,#org-people,#team-leaders,#nsfOrgHero,#nsfHubTeaser.nht-off{display:none!important}
+body[data-nsf-view="hub"] main,body[data-nsf-view="hub"] #testimonials,body[data-nsf-view="hub"] #janseva,body[data-nsf-view="hub"] #community-help,body[data-nsf-view="hub"] #nsf-student-impact-suite,body[data-nsf-view="hub"] #nsfHubTeaser,
+body[data-nsf-view="org"] main,body[data-nsf-view="org"] #testimonials,body[data-nsf-view="org"] #janseva,body[data-nsf-view="org"] #community-help,body[data-nsf-view="org"] #nsf-student-impact-suite,body[data-nsf-view="org"] #nsfHubTeaser{display:none!important}
+body[data-nsf-view="hub"] #nsfCommunityHub{display:block!important}
+body[data-nsf-view="org"] #founder-president,body[data-nsf-view="org"] #org-people,body[data-nsf-view="org"] #nsfOrgHero{display:block!important}
+body[data-nsf-view="org"] #team-leaders{display:block!important}
+body[data-nsf-view="hub"] .reveal,body[data-nsf-view="org"] .reveal{opacity:1!important;transform:none!important}
+
+/* shared hero */
+.nch-hero{position:relative;overflow:hidden;color:#fff;background:radial-gradient(900px 380px at 85% -10%,rgba(232,185,94,.28),transparent 60%),radial-gradient(700px 400px at 0% 110%,rgba(29,118,89,.55),transparent 60%),linear-gradient(135deg,#0a251e,#123D32 55%,#17604a);padding:40px 0 60px;isolation:isolate}
+.nch-hero::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.12) 1px,transparent 1.4px);background-size:22px 22px;opacity:.5;z-index:-1;-webkit-mask-image:linear-gradient(180deg,#000,transparent 85%);mask-image:linear-gradient(180deg,#000,transparent 85%)}
+.nch-wrap{width:min(1180px,100% - 32px);margin:0 auto}
+.nch-back{display:inline-flex;align-items:center;gap:8px;color:#E8B95E!important;text-decoration:none;font-weight:800;font-size:.86rem;border:1px solid rgba(232,185,94,.45);padding:8px 14px;border-radius:999px;background:rgba(0,0,0,.18);margin-bottom:22px}
+.nch-back:hover{background:rgba(232,185,94,.18)}
+.nch-kicker{display:block;color:#E8B95E;font-weight:800;letter-spacing:.16em;font-size:.78rem;text-transform:uppercase;margin-bottom:12px}
+html body .nch-hero h1{font-family:'Playfair Display',Georgia,serif!important;font-style:italic!important;font-weight:900!important;font-size:clamp(2rem,5.2vw,3.6rem)!important;line-height:1.12!important;margin:0 0 14px!important;color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important;text-shadow:0 4px 24px rgba(0,0,0,.35)}
+html body .nch-hero h1 em{font-style:italic;background:linear-gradient(90deg,#FFE45C,#FFA800)!important;-webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important;color:transparent!important}
+.nch-lede{max-width:640px;color:#d8efe5;font-size:1.05rem;line-height:1.7;margin:0}
+.nch-tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:34px}
+.nch-tile{flex:0 0 calc(25% - 10.5px);display:flex;gap:12px;align-items:center;min-width:0;text-decoration:none;color:#fff!important;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:14px 16px;backdrop-filter:blur(6px);transition:transform .22s,background .22s,border-color .22s}
+.nch-tile:hover{transform:translateY(-4px);background:rgba(255,255,255,.16);border-color:#E8B95E}
+.nch-tile i{font-style:normal;font-size:1.55rem;width:46px;height:46px;flex:none;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,rgba(232,185,94,.35),rgba(255,255,255,.1))}
+.nch-tile b{display:block;font-size:.95rem;line-height:1.25}
+.nch-tile small{display:block;color:#bfe0d2;font-size:.76rem;line-height:1.35;margin-top:2px}
+/* sticky tab bar */
+.nch-bar{position:sticky;top:var(--nch-hdr,84px);z-index:30;background:rgba(10,37,30,.96);border-bottom:2px solid #E8B95E;box-shadow:0 10px 26px rgba(0,0,0,.25)}
+.nch-bar .nch-wrap{display:flex;gap:8px;overflow-x:auto;padding:10px 0;scrollbar-width:none}
+.nch-bar .nch-wrap::-webkit-scrollbar{display:none}
+.nch-bar a{flex:none;color:#e9f6f0!important;text-decoration:none;font-weight:700;font-size:.82rem;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);white-space:nowrap;transition:background .2s,color .2s}
+.nch-bar a:hover,.nch-bar a.on{background:#E8B95E;color:#0b2a22!important;border-color:#E8B95E}
+
+/* hub sections: counter + individual colour worlds */
+#nsfCommunityHub{counter-reset:nch}
+html body #nsfCommunityHub .nsf-hub{counter-increment:nch;position:relative;overflow:hidden;padding:84px 0 88px;scroll-margin-top:150px}
+html body #nsfCommunityHub .nsf-hub::before{content:counter(nch,decimal-leading-zero);position:absolute;right:max(16px,4vw);top:14px;font:italic 900 clamp(5rem,13vw,9rem)/1 'Playfair Display',Georgia,serif;opacity:.09;color:currentColor;pointer-events:none}
+html body #nsfCommunityHub .nsf-hub .wrap{position:relative}
+html body #nsfCommunityHub .nsf-hub-head{margin-bottom:40px}
+html body #nsfCommunityHub .nsf-hub-kicker{font-size:.76rem;box-shadow:0 6px 16px rgba(0,0,0,.08)}
+html body #nsfCommunityHub .nsf-hub h2{font-family:'Playfair Display',Georgia,serif!important;font-style:italic!important;font-weight:900!important;font-size:clamp(1.9rem,4.4vw,3rem)!important;line-height:1.15!important;margin:16px 0 12px!important}
+html body #nsfCommunityHub .nsf-hub .nsf-hub-lede{font-size:1.04rem}
+/* light worlds */
+html body #nsfCommunityHub #impact-map{background:linear-gradient(160deg,#e4f6ec,#f6fbf8 60%,#dff1f6);color:#0b3a2c}
+html body #nsfCommunityHub #impact-map h2{color:#0b3a2c!important;-webkit-text-fill-color:#0b3a2c!important}
+html body #nsfCommunityHub #volunteer-missions{background:linear-gradient(160deg,#fff4d9,#fffaf0 60%,#ffe9cf);color:#5b3600}
+html body #nsfCommunityHub #volunteer-missions h2{color:#8a3d00!important;-webkit-text-fill-color:#8a3d00!important}
+html body #nsfCommunityHub #volunteer-missions .nsf-hub-kicker{color:#8a3d00;border-color:#f0cf93}
+html body #nsfCommunityHub #impact-stories{background:linear-gradient(160deg,#ffe6ee,#fff6f9 60%,#f8e3ff);color:#6b1237}
+html body #nsfCommunityHub #impact-stories h2{color:#a0134f!important;-webkit-text-fill-color:#a0134f!important}
+html body #nsfCommunityHub #impact-stories .nsf-hub-kicker{color:#a0134f;border-color:#f3bcd1}
+html body #nsfCommunityHub #community-calendar{background:linear-gradient(160deg,#dff1ff,#f4faff 60%,#e3e9ff);color:#12385c}
+html body #nsfCommunityHub #community-calendar h2{color:#0b4a8a!important;-webkit-text-fill-color:#0b4a8a!important}
+html body #nsfCommunityHub #community-calendar .nsf-hub-kicker{color:#0b4a8a;border-color:#b9d8f3}
+html body #nsfCommunityHub #knowledge-library{background:linear-gradient(160deg,#efe6ff,#faf7ff 60%,#fdecff);color:#3b1a6b}
+html body #nsfCommunityHub #knowledge-library h2{color:#5a21b0!important;-webkit-text-fill-color:#5a21b0!important}
+html body #nsfCommunityHub #knowledge-library .nsf-hub-kicker{color:#5a21b0;border-color:#d4c1f2}
+html body #nsfCommunityHub #impact-map .nsf-hub-lede,html body #nsfCommunityHub #volunteer-missions .nsf-hub-lede,html body #nsfCommunityHub #impact-stories .nsf-hub-lede,html body #nsfCommunityHub #community-calendar .nsf-hub-lede,html body #nsfCommunityHub #knowledge-library .nsf-hub-lede{color:#46564f}
+/* dark worlds */
+html body #nsfCommunityHub #certificate-check,html body #nsfCommunityHub #nsf-assistant{color:#fff;background:radial-gradient(800px 360px at 90% 0,rgba(232,185,94,.22),transparent 60%),linear-gradient(135deg,#0a251e,#123D32 60%,#17604a)}
+html body #nsfCommunityHub #nsf-assistant{background:radial-gradient(800px 360px at 5% 0,rgba(232,185,94,.2),transparent 60%),linear-gradient(135deg,#0d2437,#10405a 60%,#15604f)}
+html body #nsfCommunityHub #certificate-check h2,html body #nsfCommunityHub #nsf-assistant h2{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:0 4px 22px rgba(0,0,0,.35)}
+html body #nsfCommunityHub #certificate-check .nsf-hub-lede,html body #nsfCommunityHub #nsf-assistant .nsf-hub-lede{color:#d4ece1}
+html body #nsfCommunityHub #certificate-check .nsf-hub-kicker,html body #nsfCommunityHub #nsf-assistant .nsf-hub-kicker{background:rgba(255,255,255,.1);color:#FFE08A;border-color:rgba(232,185,94,.55)}
+/* cards */
+html body #nsfCommunityHub .nsf-hub-card{border-radius:24px;border:1px solid rgba(0,0,0,.06);box-shadow:0 18px 40px rgba(10,40,30,.12);color:#172b25}
+html body #nsfCommunityHub .nsf-hub-card:hover{transform:translateY(-8px) rotate(-.4deg);box-shadow:0 28px 54px rgba(10,40,30,.22)}
+html body #nsfCommunityHub .nsf-hub-card .nsf-hub-body h3{font-family:'Playfair Display',Georgia,serif;font-style:italic;font-weight:800;font-size:1.2rem;color:#0f3d31;-webkit-text-fill-color:#0f3d31}
+html body #nsfCommunityHub .nsf-hub-card .nsf-hub-body p{color:#51625b}
+html body #nsfCommunityHub .nsf-hub-card .nsf-hub-meta{color:#5d7068}
+html body #nsfCommunityHub #impact-map .nsf-hub-img{background:linear-gradient(135deg,#0f5132,#2a9d8f)}
+html body #nsfCommunityHub #volunteer-missions .nsf-hub-img{background:linear-gradient(135deg,#d97706,#f59e0b)}
+html body #nsfCommunityHub #impact-stories .nsf-hub-img{background:linear-gradient(135deg,#be185d,#f472b6)}
+html body #nsfCommunityHub #community-calendar .nsf-hub-img{background:linear-gradient(135deg,#1d4ed8,#38bdf8)}
+html body #nsfCommunityHub #knowledge-library .nsf-hub-img{background:linear-gradient(135deg,#6d28d9,#c084fc)}
+html body #nsfCommunityHub .nsf-hub-btn{background:linear-gradient(135deg,#E8B95E,#f3d58a)!important;color:#0b2a22!important;box-shadow:0 8px 18px rgba(232,185,94,.38)}
+html body #nsfCommunityHub .nsf-hub-btn.alt{background:#fff!important;color:#0f3d31!important;border:1px solid #cfe5d8;box-shadow:none}
+/* empty states */
+html body #nsfCommunityHub .nsf-hub-empty{position:relative;padding:34px 22px 30px;border:2px dashed currentColor;border-color:rgba(0,0,0,.18);background:rgba(255,255,255,.72);color:#4b5d55;font-weight:600;border-radius:24px}
+html body #nsfCommunityHub .nsf-hub-empty::before{content:"🌱";display:block;font-size:2.2rem;margin-bottom:8px;animation:nchBob 3s ease-in-out infinite}
+@keyframes nchBob{50%{transform:translateY(-6px)}}
+/* verify + assistant cards (glass on dark) */
+html body #nsfCommunityHub .nsf-hub-verify,html body #nsfCommunityHub .nsf-hub-chat{background:rgba(255,255,255,.1);border:1px solid rgba(232,185,94,.5);color:#fff;border-radius:28px;box-shadow:0 26px 60px rgba(0,0,0,.35);backdrop-filter:blur(10px);padding:30px}
+html body #nsfCommunityHub .nsf-hub-verify>b,html body #nsfCommunityHub .nsf-hub-chat>b{display:block;font:italic 800 1.5rem 'Playfair Display',Georgia,serif;color:#FFE08A}
+html body #nsfCommunityHub .nsf-hub-verify .nsf-hub-lede{color:#d4ece1;margin:6px 0 0}
+html body #nsfCommunityHub .nsf-hub-verify input,html body #nsfCommunityHub .nsf-hub-chat input{background:#fff;color:#0b2a22;border:2px solid transparent;border-radius:14px}
+html body #nsfCommunityHub .nsf-hub-verify input:focus,html body #nsfCommunityHub .nsf-hub-chat input:focus{outline:0;border-color:#E8B95E;box-shadow:0 0 0 4px rgba(232,185,94,.3)}
+html body #nsfCommunityHub .nsf-hub-chip{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.35);transition:background .2s,color .2s}
+html body #nsfCommunityHub .nsf-hub-chip:hover{background:#E8B95E;color:#0b2a22}
+html body #nsfCommunityHub .nsf-hub-result{background:rgba(0,0,0,.28);color:#eaf7f0;border:1px solid rgba(255,255,255,.18)}
+html body #nsfCommunityHub #nsfVerifyResult:empty{display:none}
+html body #nsfCommunityHub .nsf-hub-search,html body #nsfCommunityHub .nsf-hub-toolbar select{box-shadow:0 8px 20px rgba(0,0,0,.08);color:#172b25;background:#fff}
+@media(max-width:900px){.nch-tile{flex-basis:calc(50% - 7px)}}
+@media(max-width:520px){.nch-hero{padding:38px 0 44px}.nch-tile{flex-basis:100%}.nch-tiles{gap:10px}html body #nsfCommunityHub .nsf-hub{padding:60px 0 64px}html body #nsfCommunityHub .nsf-hub-verify,html body #nsfCommunityHub .nsf-hub-chat{padding:20px}}
+
+/* organization page */
+.nch-hero.org{padding:48px 0 54px}
+.nch-hero.org .nch-pills{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+.nch-hero.org .nch-pills a{text-decoration:none;color:#fff!important;font-weight:800;font-size:.9rem;padding:11px 18px;border-radius:999px;border:1px solid rgba(232,185,94,.6);background:rgba(255,255,255,.08);transition:background .2s,color .2s}
+.nch-hero.org .nch-pills a:hover{background:#E8B95E;color:#0b2a22!important}
+body[data-nsf-view="org"] #founder-president{padding-top:56px}
+
+/* home teaser to the hub */
+#nsfHubTeaser{padding:56px 0;background:linear-gradient(135deg,#0a251e,#123D32 60%,#17604a);color:#fff}
+#nsfHubTeaser .nht{width:min(1180px,100% - 32px);margin:0 auto;display:flex;gap:28px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#nsfHubTeaser h2{font:italic 900 clamp(1.6rem,3.6vw,2.4rem)/1.2 'Playfair Display',Georgia,serif;margin:0 0 8px;color:#fff;-webkit-text-fill-color:#fff}
+#nsfHubTeaser p{margin:0;color:#cfe8dc;max-width:560px;line-height:1.65}
+#nsfHubTeaser .nht-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#nsfHubTeaser .nht-chips span{font-size:.8rem;font-weight:700;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:6px 12px;background:rgba(255,255,255,.08)}
+#nsfHubTeaser a.nht-btn{display:inline-flex;gap:8px;align-items:center;text-decoration:none;font-weight:900;color:#0b2a22!important;background:linear-gradient(135deg,#E8B95E,#ffe08a);padding:15px 26px;border-radius:999px;box-shadow:0 12px 28px rgba(232,185,94,.4);transition:transform .2s}
+#nsfHubTeaser a.nht-btn:hover{transform:translateY(-3px)}
+
+#nsfCommunityHub section::after,.nch-hero::after,#nsfOrgHero::after,#nsfHubTeaser::after,#founder-president::after,#org-people::after{display:none!important}
+/* ===== Unique leader / member cards ===== */
+html body #founder-president{background:radial-gradient(900px 420px at 15% 0,rgba(232,185,94,.14),transparent 60%),linear-gradient(180deg,#f8f6f0,#efe9da)}
+html body #founder-president .nsf-leadership-grid{gap:34px!important;align-items:stretch}
+html body .nsf-leader-card{position:relative;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;align-items:center;text-align:center;padding:92px 30px 30px!important;margin-top:0;border-radius:30px!important;border:1px solid rgba(232,185,94,.55)!important;color:#eaf6f0!important;background:radial-gradient(500px 260px at var(--mx,50%) var(--my,0%),rgba(232,185,94,.26),transparent 62%),linear-gradient(160deg,#0a251e 0%,#123D32 55%,#17604a 100%)!important;box-shadow:0 30px 60px rgba(10,37,30,.35),inset 0 1px 0 rgba(255,255,255,.12)!important;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+html body .nsf-leader-card::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 2px,transparent 2px 14px);border-radius:inherit}
+html body .nsf-leader-card::after{content:"\201C";position:absolute;right:22px;bottom:-34px;font:italic 900 11rem/1 'Playfair Display',Georgia,serif;color:rgba(232,185,94,.13);pointer-events:none;display:block!important;width:auto;height:auto;margin:0;background:none!important;opacity:1}
+html body .nsf-leader-card:hover{transform:translateY(-10px) rotate(-.6deg);box-shadow:0 44px 80px rgba(10,37,30,.45),0 0 0 1px #E8B95E!important}
+html body .nsf-leader-card .nsf-leader-photo{position:relative;width:176px!important;height:216px!important;object-fit:cover;object-position:center top;border-radius:90px 90px 26px 26px!important;border:5px solid #E8B95E!important;box-shadow:0 0 0 8px rgba(232,185,94,.18),0 22px 40px rgba(0,0,0,.45);margin:-52px 0 20px!important;background:#123D32;transition:transform .35s}
+html body .nsf-leader-card:hover .nsf-leader-photo{transform:scale(1.04)}
+html body .nsf-leader-card .nsf-leader-role{display:inline-block;font-weight:900;font-size:.76rem;letter-spacing:.14em;text-transform:uppercase;color:#0b2a22!important;background:linear-gradient(135deg,#ffe08a,#E8B95E)!important;padding:7px 18px;border-radius:999px;box-shadow:0 8px 20px rgba(232,185,94,.4);margin-bottom:14px}
+html body .nsf-leader-card h3{font-family:'Playfair Display',Georgia,serif!important;font-style:italic!important;font-weight:900!important;font-size:clamp(1.6rem,3vw,2.15rem)!important;line-height:1.15;margin:0 0 12px!important;color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:0 3px 18px rgba(0,0,0,.35)}
+html body .nsf-leader-card .nsf-leader-bio{color:#d6ece2!important;line-height:1.75!important;font-size:.96rem!important;margin:0 0 18px!important;max-width:520px}
+html body .nsf-leader-card .nsf-leader-tags{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:auto}
+html body .nsf-leader-card .nsf-leader-tags span{color:#FFE08A!important;background:rgba(255,255,255,.07)!important;border:1px solid rgba(232,185,94,.6)!important;border-radius:999px;padding:6px 14px;font-weight:800;font-size:.78rem;transition:background .2s,color .2s}
+html body .nsf-leader-card .nsf-leader-tags span:hover{background:#E8B95E!important;color:#0b2a22!important}
+
+/* team leaders + board members + members: badge cards */
+html body .nfm-leaders h3{font-family:'Playfair Display',Georgia,serif!important;font-style:italic;font-size:1.9rem;color:#0f3d31!important;margin:34px 0 8px}
+html body .nfm-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))!important;gap:20px!important}
+html body .nfm-card{position:relative;overflow:hidden;isolation:isolate;padding:74px 14px 20px!important;border-radius:22px!important;border:1px solid rgba(232,185,94,.55)!important;background:#fff!important;box-shadow:0 14px 30px rgba(18,61,50,.12);transition:transform .3s,box-shadow .3s}
+html body .nfm-card::before{content:"";position:absolute;left:0;right:0;top:0;height:78px;z-index:-1;background:linear-gradient(135deg,#0a251e,#17604a);border-bottom:3px solid #E8B95E}
+html body .nfm-card::after{content:"";position:absolute;right:-22px;top:-22px;width:80px;height:80px;border-radius:50%;background:radial-gradient(circle,rgba(232,185,94,.55),transparent 65%);z-index:-1}
+html body .nfm-card:hover{transform:translateY(-8px);box-shadow:0 26px 46px rgba(18,61,50,.25)}
+html body .nfm-card .nfm-av{position:absolute;top:22px;left:50%;transform:translateX(-50%);width:78px;height:78px;border:4px solid #E8B95E;box-shadow:0 8px 18px rgba(0,0,0,.3);font-family:'Playfair Display',Georgia,serif;font-style:italic}
+html body .nfm-card b{font-family:'Playfair Display',Georgia,serif;font-style:italic;font-size:1.08rem;margin-top:6px}
+html body .nfm-card em{background:linear-gradient(135deg,#E8B95E,#ffe08a)!important;color:#0b2a22!important;font-weight:900;letter-spacing:.04em}
+html body .nsf-org-card{position:relative;border-radius:28px!important;border:1px solid rgba(232,185,94,.5)!important;box-shadow:0 22px 50px rgba(18,61,50,.14)!important;overflow:hidden}
+html body .nsf-org-card h3{font-family:'Playfair Display',Georgia,serif!important;font-style:italic}
+html body .nsf-org-card .nsf-org-ico{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:linear-gradient(135deg,#123D32,#1D7659);box-shadow:0 10px 22px rgba(18,61,50,.3);font-size:1.7rem;margin-bottom:10px}
+@media(max-width:700px){
+ html body #founder-president .nsf-leadership-grid{grid-template-columns:1fr!important;gap:60px!important}
+ html body .nsf-leader-card{padding:84px 20px 26px!important}
+ html body .nsf-leader-card .nsf-leader-photo{width:160px!important;height:196px!important}
+ html body .nfm-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
+}
+@media(prefers-reduced-motion:reduce){html body .nsf-leader-card,html body .nfm-card{transition:none}}
+html body .nfm-card{padding-top:118px!important}
+html body .nfm-card::before{height:84px}
+html body .nfm-card .nfm-av{top:34px}
+html body .nfm-leaders .nfm-grid{grid-template-columns:repeat(auto-fit,minmax(190px,230px))!important;justify-content:center}
+html body .nfm-card b{line-height:1.25}
 </style><script id="nsf-forest-js">(function(){
  var all=Array.prototype.slice.call(document.querySelectorAll('.nsf-dd'));if(!all.length)return;
  function set(dd,o){dd.classList.toggle('open',o);dd.querySelector('.nsf-dd-btn').setAttribute('aria-expanded',o?'true':'false');}
@@ -3031,6 +3199,72 @@ html body :is(header#site-header,footer) .logo .nsf-brand .nb-f{animation-delay:
   });
   h.textContent='';h.appendChild(frag);
  });
+})();
+/* ---- sub-page router: Community Hub + Organization pages ---- */
+(function(){
+ var HUB=['community-hub','impact-map','volunteer-missions','certificate-check','impact-stories','community-calendar','knowledge-library','nsf-assistant'];
+ var ORG=['organization','team-leaders','founder-president','org-people','board-members','members-list'];
+ var OLD=['#impact-map','#volunteer-missions','#certificate-check','#impact-stories','#community-calendar','#knowledge-library','#nsf-assistant'];
+ var TILES=[['impact-map','🗺️','Our Reach','Community locations & field work'],['volunteer-missions','🎯','Volunteer Missions','Pick a mission, share your skills'],['certificate-check','🏅','Verify Certificate','Check a certificate ID'],['impact-stories','✨','Impact Stories','Real work, real change'],['community-calendar','📅','Community Calendar','Camps, workshops & drives'],['knowledge-library','📚','Knowledge Library','Free guides & downloads'],['nsf-assistant','💬','Help Assistant','Quick answers, 24×7']];
+ function el(h){var d=document.createElement('div');d.innerHTML=h;return d.firstChild;}
+ function view(id){return HUB.indexOf(id)>-1?'hub':ORG.indexOf(id)>-1?'org':'home';}
+ function hdr(){var h=document.getElementById('site-header');if(!h)return;var cs=getComputedStyle(h);var v=(cs.position==='sticky'||cs.position==='fixed')?Math.round(h.getBoundingClientRect().height):0;document.documentElement.style.setProperty('--nch-hdr',v+'px');}
+ function build(){
+  var hub=document.getElementById('nsfCommunityHub');
+  if(hub&&!document.getElementById('nchHero')){
+   var t=TILES.map(function(x){return '<a class="nch-tile" href="#'+x[0]+'"><i aria-hidden="true">'+x[1]+'</i><span><b>'+x[2]+'</b><small>'+x[3]+'</small></span></a>'}).join('');
+   var tabs=TILES.map(function(x){return '<a href="#'+x[0]+'" data-t="'+x[0]+'">'+x[1]+' '+x[2]+'</a>'}).join('');
+   hub.insertBefore(el('<div class="nch-bar" id="nchBar"><div class="nch-wrap">'+tabs+'</div></div>'),hub.firstChild);
+   hub.insertBefore(el('<section class="nch-hero" id="nchHero"><div class="nch-wrap"><a class="nch-back" href="#home">← Back to Home</a><span class="nch-kicker">🌐 Community Hub</span><h1>Everything our community needs, <em>in one place</em></h1><p class="nch-lede">Explore our reach, join a volunteer mission, verify a certificate, read impact stories, plan with the community calendar, learn from the free library and ask the assistant — all on a single page.</p><div class="nch-tiles">'+t+'</div></div></section>'),hub.firstChild);
+  }
+  var fp=document.getElementById('team-leaders')||document.getElementById('founder-president');
+  if(fp&&!document.getElementById('nsfOrgHero')){
+   fp.parentNode.insertBefore(el('<section class="nch-hero org" id="nsfOrgHero"><div class="nch-wrap"><a class="nch-back" href="#home">← Back to Home</a><span class="nch-kicker">🏛️ Our Organization</span><h1>The people behind <em>Nisha Seva Foundation</em></h1><p class="nch-lede">Meet our founder and president, team leaders, board members and the members who walk with us.</p><div class="nch-pills"><a href="#team-leaders">Team Leaders</a><a href="#board-members">Board Members</a><a href="#members-list">Members</a></div></div></section>'),fp);
+  }
+  var tz=document.getElementById('testimonials');
+  if(tz&&!document.getElementById('nsfHubTeaser')){
+   tz.parentNode.insertBefore(el('<section id="nsfHubTeaser" aria-label="Community Hub"><div class="nht"><div><h2>Community Hub</h2><p>Reach map, volunteer missions, certificate verification, stories, calendar, free library and assistant — together on one page.</p><div class="nht-chips"><span>🗺️ Reach</span><span>🎯 Missions</span><span>🏅 Verify</span><span>✨ Stories</span><span>📅 Calendar</span><span>📚 Library</span><span>💬 Assistant</span></div></div><a class="nht-btn" href="#community-hub">Open Community Hub →</a></div></section>'),tz);
+  }
+ }
+ function menus(){
+  document.querySelectorAll('#site-header nav.links,#nsfMoreMenu,#mobilemenu').forEach(function(box){
+   box.querySelectorAll('a').forEach(function(a){var h=a.getAttribute('href');if(OLD.indexOf(h)>-1)a.remove();});
+  });
+  [document.getElementById('nsfMoreMenu'),document.getElementById('mobilemenu')].forEach(function(box){
+   if(!box||box.querySelector('a[href="#community-hub"]'))return;
+   var a=document.createElement('a');a.href='#community-hub';a.textContent='🌐 Community Hub';if(box.id==='nsfMoreMenu')a.setAttribute('role','menuitem');
+   box.insertBefore(a,box.firstChild);
+  });
+ }
+ var first=true;
+ function route(){
+  build();menus();hdr();
+  var id='';try{id=decodeURIComponent((location.hash||'').slice(1))}catch(e){}
+  var v=view(id);
+  document.body.setAttribute('data-nsf-view',v);
+  var tgt=id&&document.getElementById(id);
+  document.querySelectorAll('#nchBar a').forEach(function(a){a.classList.toggle('on',a.getAttribute('data-t')===id)});
+  requestAnimationFrame(function(){
+   if(v==='home'){ if(tgt)tgt.scrollIntoView(); else if(!first||!id)window.scrollTo(0,0); }
+   else if(!tgt||id==='community-hub'||id==='organization'||id==='team-leaders'||id==='founder-president')window.scrollTo(0,0);
+   else tgt.scrollIntoView();
+   first=false;
+  });
+ }
+ window.addEventListener('hashchange',route);
+ window.addEventListener('resize',hdr);
+ function start(){route();setTimeout(route,900);setTimeout(function(){menus();build();},2500);
+  var nav=document.querySelector('#site-header nav.links');
+  if(nav&&window.MutationObserver)new MutationObserver(menus).observe(nav,{childList:true});
+  var mm=document.getElementById('nsfMoreMenu');if(mm&&window.MutationObserver)new MutationObserver(menus).observe(mm,{childList:true});}
+ if(document.readyState==='complete')start();else window.addEventListener('load',start);
+})();
+/* spotlight that follows the pointer on leader cards */
+(function(){
+ document.addEventListener('pointermove',function(e){
+  var c=e.target.closest&&e.target.closest('.nsf-leader-card');if(!c)return;
+  var r=c.getBoundingClientRect();c.style.setProperty('--mx',((e.clientX-r.left)/r.width*100)+'%');c.style.setProperty('--my',((e.clientY-r.top)/r.height*100)+'%');
+ },{passive:true});
 })();
 </script></body>
 <style id="nsf-forms-open-fix">
