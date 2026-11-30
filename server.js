@@ -274,6 +274,7 @@ function requireAdmin(
   if (session.role === 'secretary') {
     const allowedPath = new Set(['/api/admin/logout','/api/members','/api/volunteers','/api/secretary/records','/api/secretary/member-requests','/api/secretary/documents']).has(req.path) ||
       /^\/api\/secretary\/documents\/\d+\/download$/.test(req.path) ||
+      /^\/api\/volunteers\/\d+\/photo$/.test(req.path) ||
       /^\/api\/sac(?:\/|$)/.test(req.path); // AK-SAC Module (admin + secretary only; checked again inside the module)
     if (!allowedPath) return res.status(403).json({ error: 'Forbidden: General Secretary access is limited to Secretariat functions.' });
     if ((req.path === '/api/members' || req.path === '/api/volunteers') && req.method !== 'GET') return res.status(403).json({ error: 'General Secretary can only view applications and records.' });
@@ -2754,6 +2755,20 @@ app.post(
    EDIT VOLUNTEER (admin only): every form field + photo
    --------------------------------------------------------- */
 const VOLUNTEER_SYSTEM_FIELDS = new Set(['id','status','volunteerId','verificationCode','verificationUrl','approvedAt','issuedAt','rejectedAt','revokedAt']);
+app.get('/api/volunteers/:id/photo', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid volunteer ID' });
+    const r = await pool.query("SELECT data->>'photoUrl' AS photo FROM volunteers WHERE id=$1 LIMIT 1", [id]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Volunteer not found' });
+    res.set('Cache-Control', 'private, max-age=300');
+    return res.json({ photoUrl: r.rows[0].photo || '' });
+  } catch (error) {
+    console.error('GET /api/volunteers/:id/photo:', error);
+    return res.status(500).json({ error: 'Photo load नहीं हो सकी।' });
+  }
+});
+
 app.put('/api/volunteers/:id', requireAdmin, async (req, res) => {
   try {
     if (req.userRole !== 'admin') return res.status(403).json({ error: 'Only Admin can edit volunteer records.' });
