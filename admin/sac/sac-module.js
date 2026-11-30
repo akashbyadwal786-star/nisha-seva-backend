@@ -20,6 +20,7 @@ var TYPES=[
  {k:'certificate',label:'Membership Certificate',icon:'🏅'},
  {k:'receipt',label:'Receipt',icon:'🧾'}
 ];
+var DSG_CSS='.sac-dsg{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}.sac-ds{border:2px solid var(--sline);border-radius:12px;padding:6px;background:#fff;cursor:pointer;text-align:left;min-width:0}.sac-ds[aria-pressed=true]{border-color:var(--sa);box-shadow:0 0 0 2px var(--sa)}.sac-ds canvas{display:block;width:100%;height:auto;border-radius:6px;border:1px solid #e3e8ee;margin-bottom:6px;background:#fff}.sac-ds b{font-size:.78rem;display:block;overflow-wrap:anywhere}@media(max-width:560px){.sac-dsg{grid-template-columns:repeat(2,minmax(0,1fr))}}';
 var ORG_FALLBACK={name:'Nisha Seva Foundation',cin:'',regNo:'',phone:'',email:'',address:''};
 var SERIF='Georgia, "Times New Roman", serif', SANS='"Segoe UI", Roboto, Arial, sans-serif';
 
@@ -65,11 +66,14 @@ function mount(root, ctx){
   var esc=ctx.esc||function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
   var S={tab:'members',org:ORG_FALLBACK,role:ctx.role||'',themeId:9,custom:null,paymentModes:['UPI','Cash','Bank Transfer','Cheque','Card','Online'],
     mem:{q:'',approval:'',plan:'',pay:'',active:'',page:1,data:null,loading:false},
-    sel:null,selPhoto:'',type:'id_card',fields:{},pay:{},issued:null,busy:false,msg:null,hist:{type:'',page:1,data:null},
+    design:loadDesign(),sel:null,selPhoto:'',type:'id_card',fields:{},pay:{},issued:null,busy:false,msg:null,hist:{type:'',page:1,data:null},
     assets:{},photoImg:null,pickQ:'',pickRes:[]};
   var isAdmin=function(){return S.role==='admin'};
+  function loadDesign(){var d={certificate:1,appointment:1,receipt:1};try{var j=JSON.parse(localStorage.getItem('nsf_sac_designs')||'{}');['certificate','appointment','receipt'].forEach(function(t){var n=Number(j[t]);if(n>=1&&n<=10)d[t]=n})}catch(e){}return d}
+  function saveDesign(){try{localStorage.setItem('nsf_sac_designs',JSON.stringify(S.design))}catch(e){}}
+  function designFor(type){var l=DESIGNS[type];return l?(l[(S.design[type]||1)-1]||l[0]):null}
 
-  function injectCss(){if(document.getElementById('sac-css'))return;var st=document.createElement('style');st.id='sac-css';st.textContent=CSS;document.head.appendChild(st)}
+  function injectCss(){if(document.getElementById('sac-css'))return;var st=document.createElement('style');st.id='sac-css';st.textContent=CSS+DSG_CSS;document.head.appendChild(st)}
   function theme(){
     var t=THEMES.filter(function(x){return x.id===S.themeId})[0]||THEMES[8];
     if(S.custom&&S.custom.p)return {id:t.id,name:'Custom',p:S.custom.p,s:S.custom.s,a:S.custom.a,t:S.custom.t};
@@ -160,7 +164,7 @@ function mount(root, ctx){
   }
   function R_(){ // current resource bundle
     var d=S.issued,snap=d?d.snapshot:draftSnap();
-    return {t:theme(),org:S.org,snap:snap,doc:d,draft:!d,A:S.A||{},photo:S.photoImg,qr:S.qrImg||null};
+    return {t:theme(),D:designFor(S.type),org:S.org,snap:snap,doc:d,draft:!d,A:S.A||{},photo:S.photoImg,qr:S.qrImg||null};
   }
   function draftSnap(){
     var m=S.sel;if(!m)return {};var f=S.fields;
@@ -228,67 +232,285 @@ function mount(root, ctx){
     c.fillStyle='#fff';c.fillRect(0,0,w*k,h*k);
     if(R.A.letterpad)c.drawImage(R.A.letterpad,0,0,w*k,h*k);
   }
-  function appointment(c,k,R){
-    var s=R.snap,t=R.t;letterBg(c,k,R,210,297);
-    c.fillStyle=t.t;c.textAlign='left';c.font=(3.7*k)+'px '+SANS;
-    c.fillText('Ref. No.: '+(R.doc?R.doc.docNo:'(after issue)'),22*k,82*k);
-    c.textAlign='right';c.fillText('Date: '+fmtDate(s.appointmentDate),188*k,82*k);c.textAlign='left';
-    c.font='bold '+(4.1*k)+'px '+SANS;c.fillText('To,',22*k,92*k);c.fillText(s.name||'',22*k,98*k);
-    c.font=(3.7*k)+'px '+SANS;c.fillText('Membership ID: '+(s.regNo||'')+(s.mobile?'   |   Mobile: '+s.mobile:''),22*k,104*k);
-    c.fillStyle=t.p;c.font='bold '+(4.6*k)+'px '+SERIF;c.textAlign='center';c.fillText('APPOINTMENT LETTER',105*k,118*k);
-    c.fillStyle=t.a;c.fillRect(70*k,120*k,70*k,.7*k);
-    c.fillStyle=t.t;c.textAlign='left';c.font='bold '+(3.9*k)+'px '+SANS;c.fillText('Subject: Appointment as '+(s.designation||''),22*k,130*k);
-    c.font=(3.8*k)+'px '+SANS;
-    var y=139*k,lh=6.1*k;
-    var body='Dear '+(s.name||'Member')+',\n\nWe are pleased to inform you that '+R.org.name+' has appointed you as '+(s.designation||'')+(s.workingArea?' for '+s.workingArea:'')+', with effect from '+fmtDate(s.appointmentDate)+'.\n\nYou are requested to carry out your responsibilities with honesty, discipline and dedication, and to follow the rules and objectives of the Foundation. This appointment is honorary and is subject to the Foundation\'s policies.\n\nWe wish you success in your service to society.';
-    y=para(c,body,22*k,y,166*k,lh);
-    c.textAlign='left';c.font='bold '+(3.6*k)+'px '+SANS;c.fillStyle=t.t;c.fillText('With regards,',22*k,Math.max(y+6*k,186*k));
-    sigBlock(c,R,k,188*k,Math.max(y+8*k,184*k),60*k);
-    qrBlock(c,R,22*k,198*k,24*k,k);c.fillStyle=t.t;c.textAlign='left';c.font=(2.7*k)+'px '+SANS;c.fillText('Scan to verify this letter',22*k,226*k);
-    watermark(c,k,210,297,R);
-  }
-  function receipt(c,k,R){
-    var s=R.snap,t=R.t;letterBg(c,k,R,210,297);
-    c.fillStyle=t.p;c.font='bold '+(5*k)+'px '+SERIF;c.textAlign='center';c.fillText('MEMBERSHIP RECEIPT',105*k,92*k);
-    c.fillStyle=t.a;c.fillRect(75*k,94.5*k,60*k,.7*k);
-    c.fillStyle=t.t;c.font=(3.7*k)+'px '+SANS;c.textAlign='left';
-    c.fillText('Receipt No.: '+(R.doc?R.doc.docNo:'(after issue)'),22*k,106*k);c.textAlign='right';c.fillText('Date: '+fmtDate(s.paidOn),188*k,106*k);
-    var rows=[['Received from',s.name],['Membership ID',s.regNo],['Membership',s.plan],['Payment mode',s.paymentMode],['Reference / Txn',s.reference],['Payment date',fmtDate(s.paidOn)],['Amount',money(s.amount)],['In words','Rupees '+words(s.amount)+' Only']];
-    var y=116*k;c.textAlign='left';
-    rows.forEach(function(r,i){
-      c.fillStyle=i%2?'rgba(0,0,0,.025)':'rgba(0,0,0,.055)';c.fillRect(22*k,y-5*k,166*k,8*k);
-      c.fillStyle='#5a6b7e';c.font='bold '+(3.3*k)+'px '+SANS;c.fillText(r[0],25*k,y);
-      c.fillStyle=t.t;c.font=(i===6?'bold ':'')+(3.7*k)+'px '+SANS;wrap(c,String(r[1]||'-'),115*k).slice(0,1).forEach(function(l){c.fillText(l,68*k,y)});y+=8*k});
-    c.save();c.translate(105*k,y+22*k);c.rotate(-.18);c.strokeStyle='#14966d';c.fillStyle='#14966d';c.lineWidth=.8*k;rr(c,-18*k,-8*k,36*k,16*k,2*k);c.stroke();c.font='bold '+(8*k)+'px '+SANS;c.textAlign='center';c.fillText('PAID',0,3*k);c.restore();
-    c.fillStyle=t.t;c.font='italic '+(3.2*k)+'px '+SANS;c.textAlign='left';c.fillText('Thank you for supporting '+R.org.name+'. Membership fees are non-refundable.',22*k,y+8*k);
-    sigBlock(c,R,k,188*k,y+16*k,60*k);
-    qrBlock(c,R,22*k,y+22*k,24*k,k);c.font=(2.7*k)+'px '+SANS;c.textAlign='left';c.fillStyle=t.t;c.fillText('Scan to verify this receipt',22*k,y+50*k);
-    watermark(c,k,210,297,R);
+  /* ===================== DESIGN FORMATS: certificate / appointment letter / receipt (10 each) ===================== */
+  var FF={serif:'Georgia,"Times New Roman",serif',pal:'"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif',times:'"Times New Roman",Times,serif',gara:'Garamond,"EB Garamond","Palatino Linotype",Georgia,serif',treb:'"Trebuchet MS","Segoe UI",Tahoma,sans-serif',verd:'Verdana,"Segoe UI",sans-serif',script:'"Brush Script MT","Segoe Script","Lucida Handwriting","Apple Chancery",cursive',gothic:'"Century Gothic","Avant Garde","Segoe UI",Arial,sans-serif',sans:SANS,deva:'"Nirmala UI","Mangal","Noto Sans Devanagari","Kohinoor Devanagari",sans-serif'};
+  function ft(c,fam,mm,k,b,i){c.font=(i?'italic ':'')+(b?'bold ':'')+(mm*k).toFixed(1)+'px '+fam}
+  function track(c,t,x,y,sp,al){var w=0,i;for(i=0;i<t.length;i++)w+=c.measureText(t.charAt(i)).width+sp;w-=sp;var sx=al==='center'?x-w/2:al==='right'?x-w:x;c.textAlign='left';for(i=0;i<t.length;i++){c.fillText(t.charAt(i),sx,y);sx+=c.measureText(t.charAt(i)).width+sp}}
+  function diamond(c,x,y,r,col){c.fillStyle=col;c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);c.closePath();c.fill()}
+  function leafP(c,x,y,L,rot,col){c.save();c.translate(x,y);c.rotate(rot);c.fillStyle=col;c.beginPath();c.moveTo(0,0);c.bezierCurveTo(L*.35,-L*.32,L*.8,-L*.2,L,0);c.bezierCurveTo(L*.8,L*.2,L*.35,L*.32,0,0);c.fill();c.restore()}
+  function flourish(c,cx,y,wd,col,k){c.fillStyle=col;c.fillRect(cx-wd/2,y,wd*.42,.5*k);c.fillRect(cx+wd*.08,y,wd*.42,.5*k);diamond(c,cx,y+.25*k,1.7*k,col);diamond(c,cx-wd*.5-2.2*k,y+.25*k,1*k,col);diamond(c,cx+wd*.5+2.2*k,y+.25*k,1*k,col)}
+  function cornerO(c,x,y,sz,rx,ry,col,lw){c.save();c.translate(x,y);c.scale(rx,ry);c.strokeStyle=col;c.lineWidth=lw;c.beginPath();c.moveTo(0,sz);c.lineTo(0,0);c.lineTo(sz,0);c.stroke();c.beginPath();c.moveTo(sz*.25,sz*.62);c.lineTo(sz*.25,sz*.25);c.lineTo(sz*.62,sz*.25);c.stroke();c.fillStyle=col;c.beginPath();c.arc(sz*.25,sz*.25,lw*1.8,0,7);c.fill();c.restore()}
+  function stepC(c,x,y,sz,rx,ry,col,lw){c.save();c.translate(x,y);c.scale(rx,ry);c.strokeStyle=col;c.lineWidth=lw;[1,.62].forEach(function(f){var s=sz*f;c.beginPath();c.moveTo(0,s*1.05);c.lineTo(0,s*.35);c.lineTo(s*.35,s*.35);c.lineTo(s*.35,0);c.lineTo(s*1.05,0);c.stroke()});c.restore()}
+  function seeded(seed){var s=seed;return function(){s=(s*9301+49297)%233280;return s/233280}}
+  function fitFont(c,txt,fam,mm,k,b,i,maxW,minMM){var s=mm;do{ft(c,fam,s,k,b,i);if(c.measureText(txt).width<=maxW)break;s-=.4}while(s>(minMM||3));return s}
+  function pill(c,x,y,w,h,col){rr(c,x,y,w,h,h/2);c.fillStyle=col;c.fill()}
+
+  var CERTS=[
+   {n:'Royal Heritage',lay:'c',frame:'double',pal:{p:'#0b2a4a',s:'#fbf8ef',a:'#c9a24b',t:'#1d2d44',n:'#0b2a4a',m:'#5b6b80'},f:{h:FF.serif,b:FF.serif,n:FF.serif},nb:1,ts:13,ns:11,tl:'flourish',nl:'line',
+    tx:{title:'Certificate of Membership',pre:'This is to certify that',body:function(s,o){return '(Membership ID: '+(s.regNo||'')+') is a duly registered '+(s.plan||'Member')+' of '+o.name+(s.designation&&s.designation!==s.plan?' and serves as '+s.designation:'')+', valid '+(/life/i.test(s.validity||'')?'for lifetime.':'until '+fmtDate(s.validity)+'.')}}},
+   {n:'Emerald Noir',lay:'c',frame:'deco',dark:1,g:['#04231b','#0a3d2e'],pal:{p:'#e9c46a',s:'#06281f',a:'#d4a537',t:'#e8f3ee',n:'#ffe08a',m:'#9cc2b3',hd:'#f4e3a8'},f:{h:FF.pal,b:FF.pal,n:FF.pal},nb:1,ni:1,ts:12.5,ns:11.5,tl:'line',nl:'double',trk:1.2,
+    tx:{title:'MEMBERSHIP OF HONOUR',pre:'The Board proudly recognises',sub:'सदस्यता सम्मान पत्र',subf:FF.deva,body:function(s,o){return 'for joining '+o.name+' as '+(s.plan||'Member')+' (ID '+(s.regNo||'')+') and for standing with our mission of service'+(s.designation&&s.designation!==s.plan?' in the role of '+s.designation:'')+'. Membership remains '+(/life/i.test(s.validity||'')?'valid for life.':'valid until '+fmtDate(s.validity)+'.')}}},
+   {n:'Saffron Sunrise',lay:'side',frame:'ribbonL',pal:{p:'#9a3412',s:'#fff8ec',a:'#f59e0b',t:'#3b1d0a',n:'#b4400f',m:'#8a5a2b',side:'#b8420f'},f:{h:FF.treb,b:FF.treb,n:FF.serif},nb:1,ni:1,ts:11.5,ns:10,tl:'dots',nl:'line',
+    tx:{title:'Membership Certificate',pre:'Presented with pride to',body:function(s,o){return 'who has been enrolled as '+(s.plan||'Member')+' with Membership ID '+(s.regNo||'')+(s.designation&&s.designation!==s.plan?', serving as '+s.designation:'')+'. This certificate is '+(/life/i.test(s.validity||'')?'valid for a lifetime.':'valid until '+fmtDate(s.validity)+'.')}}},
+   {n:'Midnight Luxe',lay:'c',frame:'thin',dark:1,g:['#0b0d1a','#1a1f3a'],pal:{p:'#e8c76a',s:'#0f1224',a:'#e0b865',t:'#e9e6dc',n:'#ffffff',m:'#a8a58f',hd:'#f4e1a1'},f:{h:FF.gara,b:FF.gara,n:FF.gara},nb:0,ni:1,ts:14,ns:13,tl:'flourish',nl:'line',trk:2.4,
+    tx:{title:'CERTIFICATE OF ASSOCIATION',pre:'This distinguished certificate is awarded to',body:function(s,o){return 'in acknowledgement of being enrolled with '+o.name+' as '+(s.plan||'Member')+', Membership No. '+(s.regNo||'')+(s.designation&&s.designation!==s.plan?', holding the office of '+s.designation:'')+', '+(/life/i.test(s.validity||'')?'for life.':'valid until '+fmtDate(s.validity)+'.')}}},
+   {n:'Ruby Crown',lay:'top',frame:'topband',pal:{p:'#7a1630',s:'#fdf7f4',a:'#e2b24a',t:'#3a0d18',n:'#7a1630',m:'#8b5a66',band:'#7a1630'},f:{h:FF.serif,b:FF.serif,n:FF.serif},nb:1,ni:1,ts:12,ns:11,tl:'flourish',nl:'double',
+    tx:{title:'Certificate of Enrolment',pre:'This is to affirm that',body:function(s,o){return 'has been enrolled as '+(s.plan||'Member')+' of '+o.name+' under Membership ID '+(s.regNo||'')+(s.designation&&s.designation!==s.plan?' with the designation of '+s.designation:'')+'. Validity: '+(/life/i.test(s.validity||'')?'Lifetime.':fmtDate(s.validity)+'.')}}},
+   {n:'Ocean Wave',lay:'c',frame:'waves',pal:{p:'#0a5d7a',s:'#f3fafc',a:'#1fa3b8',t:'#0b2f3b',n:'#0a5d7a',m:'#4d7b88'},f:{h:FF.verd,b:FF.verd,n:FF.verd},nb:1,ts:11,ns:10,tl:'line',nl:'line',trk:.8,
+    tx:{title:'MEMBERSHIP CERTIFICATE',pre:'Proudly presented to',body:function(s,o){return 'for becoming a valued '+(s.plan||'Member')+' of '+o.name+' (Membership ID: '+(s.regNo||'')+')'+(s.designation&&s.designation!==s.plan?' and for serving as '+s.designation:'')+'. Valid '+(/life/i.test(s.validity||'')?'for lifetime.':'until '+fmtDate(s.validity)+'.')}}},
+   {n:'Violet Regal',lay:'top',frame:'arcs',pal:{p:'#43277a',s:'#faf7ff',a:'#d9b45a',t:'#2a1650',n:'#5b2fa8',m:'#7a6a9a',band:'#43277a'},f:{h:FF.pal,b:FF.pal,n:FF.script},nb:0,ts:11.5,ns:15,tl:'flourish',nl:'dots',
+    tx:{title:'Certificate of Membership',pre:'with great honour, we certify that',body:function(s,o){return 'is a cherished '+(s.plan||'Member')+' of '+o.name+', ID '+(s.regNo||'')+(s.designation&&s.designation!==s.plan?', serving as '+s.designation:'')+', enrolled '+(/life/i.test(s.validity||'')?'for a lifetime of service.':'until '+fmtDate(s.validity)+'.')}}},
+   {n:'Forest Leaf',lay:'c',frame:'leaves',pal:{p:'#1f4d2b',s:'#f6fbf1',a:'#6fa13a',t:'#17301d',n:'#1f4d2b',m:'#5d7a58'},f:{h:FF.gara,b:FF.gara,n:FF.gara},nb:1,ni:1,ts:14,ns:12.5,tl:'dots',nl:'line',
+    tx:{title:'Certificate of Service Membership',pre:'We gladly recognise',sub:'सेवा सदस्यता प्रमाण पत्र',subf:FF.deva,body:function(s,o){return 'as a '+(s.plan||'Member')+' of '+o.name+' (Membership ID '+(s.regNo||'')+')'+(s.designation&&s.designation!==s.plan?' and '+s.designation:'')+', growing a better tomorrow together. Valid '+(/life/i.test(s.validity||'')?'for life.':'until '+fmtDate(s.validity)+'.')}}},
+   {n:'Classic Parchment',lay:'c',frame:'parch',pal:{p:'#4a2e12',s:'#f3e6c8',a:'#8c5a2b',t:'#3b2a16',n:'#2e1a08',m:'#7a6240'},f:{h:FF.times,b:FF.times,n:FF.times},nb:1,ni:1,ts:14,ns:12,tl:'flourish',nl:'line',
+    tx:{title:'Membership Charter',pre:'Be it known to all that',body:function(s,o){return 'is hereby admitted as '+(s.plan||'Member')+' of '+o.name+' under Membership Register No. '+(s.regNo||'')+(s.designation&&s.designation!==s.plan?', holding the post of '+s.designation:'')+'. This charter stands '+(/life/i.test(s.validity||'')?'valid for life.':'valid until '+fmtDate(s.validity)+'.')}}},
+   {n:'Graphite Modern',lay:'c',frame:'geo',pal:{p:'#1f242b',s:'#f5f6f7',a:'#e07a1f',t:'#2b3139',n:'#1f242b',m:'#7b848f'},f:{h:FF.gothic,b:FF.gothic,n:FF.gothic},nb:1,ts:10.5,ns:10,tl:'none',nl:'line',trk:3.2,
+    tx:{title:'MEMBERSHIP',pre:'CERTIFICATE AWARDED TO',body:function(s,o){return (s.plan||'Member')+' · ID '+(s.regNo||'')+' · '+o.name+(s.designation&&s.designation!==s.plan?' · '+s.designation:'')+'. Valid '+(/life/i.test(s.validity||'')?'for lifetime.':'until '+fmtDate(s.validity)+'.')}}}
+  ];
+
+  function certFrame(c,k,w,h,D){
+    var P=D.pal,W=w/k,H=h/k,m=k,r;
+    switch(D.frame){
+    case 'double':
+      c.strokeStyle=P.p;c.lineWidth=3*m;c.strokeRect(8*m,8*m,w-16*m,h-16*m);c.strokeStyle=P.a;c.lineWidth=1.2*m;c.strokeRect(12*m,12*m,w-24*m,h-24*m);c.lineWidth=.4*m;c.strokeRect(15*m,15*m,w-30*m,h-30*m);
+      [[16,16,1,1],[W-16,16,-1,1],[16,H-16,1,-1],[W-16,H-16,-1,-1]].forEach(function(q){cornerO(c,q[0]*m,q[1]*m,16*m,q[2],q[3],P.a,.8*m)});break;
+    case 'deco':
+      c.strokeStyle=P.a;c.lineWidth=1.4*m;c.strokeRect(9*m,9*m,w-18*m,h-18*m);c.lineWidth=.5*m;c.strokeRect(12.5*m,12.5*m,w-25*m,h-25*m);
+      [[9,9,1,1],[W-9,9,-1,1],[9,H-9,1,-1],[W-9,H-9,-1,-1]].forEach(function(q){stepC(c,q[0]*m,q[1]*m,26*m,q[2],q[3],P.a,1.1*m)});
+      diamond(c,w/2,9*m,2.4*m,P.a);diamond(c,w/2,h-9*m,2.4*m,P.a);break;
+    case 'ribbonL':
+      c.fillStyle=P.side||P.p;c.fillRect(0,0,58*m,h);c.strokeStyle='rgba(255,255,255,.10)';c.lineWidth=3*m;
+      for(r=-h;r<h+60*m;r+=14*m){c.beginPath();c.moveTo(0,r+h);c.lineTo(58*m,r+h-58*m);c.stroke()}
+      c.fillStyle=P.a;c.fillRect(58*m,0,2.2*m,h);c.strokeStyle=P.a;c.lineWidth=.6*m;c.strokeRect(66*m,10*m,w-76*m,h-20*m);c.strokeStyle=P.p;c.lineWidth=.3*m;c.strokeRect(68.5*m,12.5*m,w-81*m,h-25*m);break;
+    case 'thin':
+      c.strokeStyle=P.a;c.lineWidth=.8*m;c.strokeRect(10*m,10*m,w-20*m,h-20*m);c.lineWidth=.3*m;c.strokeRect(13*m,13*m,w-26*m,h-26*m);
+      [[10,10],[W-10,10],[10,H-10],[W-10,H-10],[W/2,10],[W/2,H-10],[10,H/2],[W-10,H/2]].forEach(function(q){diamond(c,q[0]*m,q[1]*m,2.2*m,P.a)});break;
+    case 'topband':
+      c.fillStyle=P.band||P.p;c.beginPath();c.moveTo(0,0);c.lineTo(w,0);c.lineTo(w,38*m);c.quadraticCurveTo(w/2,58*m,0,38*m);c.closePath();c.fill();
+      c.strokeStyle=P.a;c.lineWidth=1.4*m;c.beginPath();c.moveTo(0,42*m);c.quadraticCurveTo(w/2,62*m,w,42*m);c.stroke();
+      c.strokeStyle=P.a;c.lineWidth=.6*m;c.strokeRect(7*m,7*m,w-14*m,h-14*m);break;
+    case 'waves':
+      [[P.a,.22,185,4,70],[P.p,.30,190,3.5,54],[P.p,.85,197,2.5,46]].forEach(function(L){c.fillStyle=L[0];c.globalAlpha=L[1];c.beginPath();c.moveTo(0,h);c.lineTo(0,L[2]*m);for(var x=0;x<=w;x+=3*m)c.lineTo(x,(L[2]+Math.sin(x/(L[4]*m)*6.28)*L[3])*m);c.lineTo(w,h);c.closePath();c.fill();c.globalAlpha=1});
+      c.fillStyle=P.p;c.globalAlpha=.12;c.beginPath();c.moveTo(0,0);c.lineTo(110*m,0);for(var y=0;y<=34;y+=2)c.lineTo((86+Math.sin(y/9)*8)*m,y*m);c.lineTo(0,34*m);c.closePath();c.fill();c.globalAlpha=1;break;
+    case 'arcs':
+      var g=c.createLinearGradient(0,0,w,0);g.addColorStop(0,P.band||P.p);g.addColorStop(1,'#6a3fc4');c.fillStyle=g;c.fillRect(0,0,w,50*m);
+      c.strokeStyle='rgba(255,255,255,.16)';c.lineWidth=.6*m;for(r=14;r<=70;r+=14){c.beginPath();c.arc(0,0,r*m,0,1.58);c.stroke();c.beginPath();c.arc(w,50*m,r*m,3.14,4.72);c.stroke()}
+      c.fillStyle=P.a;c.fillRect(0,50*m,w,1.6*m);c.fillStyle=P.p;c.fillRect(0,h-6*m,w,6*m);c.fillStyle=P.a;c.fillRect(0,h-7.4*m,w,1.4*m);break;
+    case 'leaves':
+      c.strokeStyle=P.p;c.lineWidth=2*m;c.strokeRect(9*m,9*m,w-18*m,h-18*m);c.strokeStyle=P.a;c.lineWidth=.6*m;c.strokeRect(12.5*m,12.5*m,w-25*m,h-25*m);
+      [[9,9,0.1],[W-9,9,Math.PI-.1],[9,H-9,-0.1],[W-9,H-9,Math.PI+.1]].forEach(function(q,i){var sx=i%2?-1:1,sy=i>1?-1:1;[[.9,P.p,20],[.45,P.a,16],[1.35,P.a,13]].forEach(function(l){leafP(c,q[0]*m,q[1]*m,l[2]*m,Math.atan2(sy*Math.sin(l[0]),sx*Math.cos(l[0])),l[1])})});break;
+    case 'parch':
+      var rnd=seeded(7),i2;for(i2=0;i2<1400;i2++){c.fillStyle='rgba(120,80,30,'+(rnd()*.07).toFixed(3)+')';c.fillRect(rnd()*w,rnd()*h,rnd()*2.2*m,rnd()*2.2*m)}
+      var vg=c.createRadialGradient(w/2,h/2,h*.35,w/2,h/2,w*.62);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(90,55,15,.28)');c.fillStyle=vg;c.fillRect(0,0,w,h);
+      c.strokeStyle=P.a;c.lineWidth=2.2*m;c.strokeRect(9*m,9*m,w-18*m,h-18*m);c.lineWidth=.6*m;c.strokeRect(13*m,13*m,w-26*m,h-26*m);
+      [[13,13],[W-13,13],[13,H-13],[W-13,H-13]].forEach(function(q){c.fillStyle=P.s;c.fillRect(q[0]*m-4*m,q[1]*m-4*m,8*m,8*m);c.strokeRect(q[0]*m-4*m,q[1]*m-4*m,8*m,8*m);diamond(c,q[0]*m,q[1]*m,2*m,P.a)});break;
+    case 'geo':
+      c.fillStyle=P.a;c.beginPath();c.moveTo(w,0);c.lineTo(w-120*m,0);c.lineTo(w,84*m);c.closePath();c.fill();
+      c.fillStyle=P.p;c.beginPath();c.moveTo(w,0);c.lineTo(w-70*m,0);c.lineTo(w,49*m);c.closePath();c.fill();
+      c.fillStyle=P.p;c.beginPath();c.moveTo(0,h);c.lineTo(80*m,h);c.lineTo(0,h-56*m);c.closePath();c.fill();
+      c.fillStyle=P.a;c.beginPath();c.moveTo(0,h);c.lineTo(42*m,h);c.lineTo(0,h-29*m);c.closePath();c.fill();
+      c.strokeStyle='rgba(31,36,43,.18)';c.lineWidth=.4*m;c.strokeRect(14*m,14*m,w-28*m,h-28*m);break;
+    }
   }
   function certificate(c,k,R){
-    var s=R.snap,t=R.t,w=297*k,h=210*k;
-    c.fillStyle=t.s;c.fillRect(0,0,w,h);
-    c.strokeStyle=t.p;c.lineWidth=3*k;c.strokeRect(8*k,8*k,w-16*k,h-16*k);
-    c.strokeStyle=t.a;c.lineWidth=1.2*k;c.strokeRect(12*k,12*k,w-24*k,h-24*k);
-    c.lineWidth=.4*k;c.strokeRect(15*k,15*k,w-30*k,h-30*k);
-    if(R.A.logo)drawImgFit(c,R.A.logo,w/2-14*k,20*k,28*k,28*k);
-    c.fillStyle=t.p;c.textAlign='center';c.font='bold '+(9*k)+'px '+SERIF;c.fillText(R.org.name.toUpperCase(),w/2,62*k);
-    c.fillStyle=t.t;c.font=(3.5*k)+'px '+SANS;c.fillText([R.org.regNo?'Reg. No. '+R.org.regNo:'',R.org.cin?'CIN '+R.org.cin:''].filter(Boolean).join('   |   '),w/2,69*k);
-    c.fillStyle=t.a;c.fillRect(w/2-45*k,73*k,90*k,.9*k);
-    c.fillStyle=t.p;c.font='bold '+(13*k)+'px '+SERIF;c.fillText('Certificate of Membership',w/2,92*k);
-    c.fillStyle=t.t;c.font='italic '+(4.6*k)+'px '+SERIF;c.fillText('This is to certify that',w/2,105*k);
-    c.fillStyle=t.p;c.font='bold '+(11*k)+'px '+SERIF;
-    var nm=s.name||'';while(c.measureText(nm).width>w-80*k&&c.font.indexOf('px')>0){var f=parseFloat(c.font.match(/([\d.]+)px/)[1])-k;c.font='bold '+f+'px '+SERIF;if(f<4*k)break}
-    c.fillText(nm,w/2,119*k);c.fillStyle=t.a;c.fillRect(w/2-60*k,122*k,120*k,.5*k);
-    c.fillStyle=t.t;c.font=(4.4*k)+'px '+SERIF;
-    para(c,'(Membership ID: '+(s.regNo||'')+') is a duly registered '+(s.plan||'Member')+' of '+R.org.name+(s.designation&&s.designation!==s.plan?' and serves as '+s.designation:'')+', valid '+(/life/i.test(s.validity||'')?'for lifetime.':'until '+fmtDate(s.validity)+'.'),30*k,131*k,w-60*k,6.4*k,'center');
-    c.textAlign='left';c.font=(3.3*k)+'px '+SANS;c.fillStyle=t.t;c.fillText('Certificate No.: '+(R.doc?R.doc.docNo:'(after issue)'),28*k,170*k);c.fillText('Date of issue: '+fmtDate(R.doc?R.doc.issuedAt:todayISO()),28*k,176*k);
-    qrBlock(c,R,28*k,180*k,16*k,k);
-    var sx=w-30*k;if(R.A.seal)c.drawImage(R.A.seal,w/2-13*k,158*k,26*k,26*k*R.A.seal.height/R.A.seal.width);
-    if(R.A.sign){var sw=36*k;c.drawImage(R.A.sign,sx-sw,152*k,sw,sw*R.A.sign.height/R.A.sign.width)}
-    c.textAlign='right';c.fillStyle=t.t;c.font='bold '+(3.6*k)+'px '+SANS;c.fillText('Authorised Signatory',sx,176*k);c.font=(3.2*k)+'px '+SANS;c.fillText(R.org.name,sx,181*k);
+    var D=R.D,P=D.pal,s=R.snap,w=297*k,h=210*k,W=297,A=R.A,lay=D.lay,tx=D.tx,nm=s.name||'',cx,i;
+    if(D.g){var g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,D.g[0]);g.addColorStop(1,D.g[1]);c.fillStyle=g}else c.fillStyle=P.s;
+    c.fillRect(0,0,w,h);certFrame(c,k,w,h,D);
+    var X0=24,X1=W-24,pos={orgY:62,regY:69,lineY:73,titleY:90,preY:110,nameY:125,nameLY:128.5,bodyY:138};
+    if(lay==='side'){X0=72;X1=W-22;pos={titleY:50,preY:72,nameY:93,nameLY:96.5,bodyY:110}}
+    if(lay==='top'){pos={orgY:26,regY:35,titleY:77,preY:95,nameY:111,nameLY:114.5,bodyY:127}}
+    cx=(X0+X1)/2*k;
+    /* header */
+    function logoAt(x,y,r,ring){if(!A.logo)return;c.fillStyle='#fff';c.beginPath();c.arc(x,y,r,0,7);c.fill();if(ring){c.strokeStyle=P.a;c.lineWidth=.9*k;c.stroke()}drawImgFit(c,A.logo,x-r*.82,y-r*.82,r*1.64,r*1.64)}
+    var org=String(R.org.name||'').toUpperCase(),reg=[R.org.regNo?'Reg. No. '+R.org.regNo:'',R.org.cin?'CIN '+R.org.cin:''].filter(Boolean).join('   |   ');
+    if(lay==='c'){
+      logoAt(w/2,34*k,14.5*k,D.dark);
+      c.fillStyle=P.hd||P.p;fitFont(c,org,D.f.h,8.6,k,1,0,(W-60)*k,5);c.textAlign='center';c.fillText(org,w/2,pos.orgY*k);
+      c.fillStyle=P.m;ft(c,D.f.b,3.4,k);c.fillText(reg,w/2,pos.regY*k);
+      c.fillStyle=P.a;c.fillRect(w/2-45*k,pos.lineY*k,90*k,.8*k);
+    }else if(lay==='top'){
+      logoAt(34*k,25*k,15*k,1);
+      c.fillStyle='#fff';fitFont(c,org,D.f.h,8,k,1,0,(W-110)*k,5);c.textAlign='center';c.fillText(org,w/2+8*k,pos.orgY*k);
+      c.fillStyle='rgba(255,255,255,.82)';ft(c,D.f.b,3.3,k);c.fillText(reg,w/2+8*k,pos.regY*k);
+    }else{
+      logoAt(29*k,34*k,19*k,1);
+      c.fillStyle='#fff';c.textAlign='center';var wd=String(R.org.name||'').toUpperCase().split(/\s+/),yy=68;
+      wd.forEach(function(x){fitFont(c,x,D.f.h,6.6,k,1,0,50*k,3.5);c.fillText(x,29*k,yy*k);yy+=8});
+      c.fillStyle=P.a;c.fillRect(14*k,(yy)*k,30*k,.8*k);c.fillStyle='rgba(255,255,255,.85)';ft(c,D.f.b,2.8,k);
+      [R.org.regNo?'Reg. '+R.org.regNo:'',R.org.cin?'CIN '+R.org.cin:''].filter(Boolean).forEach(function(l,n){c.fillText(l,29*k,(yy+7+n*5)*k)});
+      if(A.seal){c.globalAlpha=.9;c.drawImage(A.seal,10*k,150*k,38*k,38*k*A.seal.height/A.seal.width);c.globalAlpha=1}
+    }
+    /* title */
+    c.fillStyle=P.hd||P.p;var ts=fitFont(c,tx.title,D.f.h,D.ts||12,k,1,0,(X1-X0-16)*k-(D.trk?tx.title.length*D.trk*k*.6:0),4);
+    if(D.trk){track(c,tx.title,cx,pos.titleY*k,D.trk*k*.6,'center')}else{c.textAlign='center';c.fillText(tx.title,cx,pos.titleY*k)}
+    var after=pos.titleY+4;
+    if(tx.sub){c.fillStyle=P.a;ft(c,tx.subf||D.f.b,4.6,k,0,1);c.textAlign='center';c.fillText(tx.sub,cx,(pos.titleY+8)*k);after=pos.titleY+11}
+    if(D.tl==='flourish')flourish(c,cx,after*k,70*k,P.a,k);
+    else if(D.tl==='line'){c.fillStyle=P.a;c.fillRect(cx-35*k,after*k,70*k,.9*k)}
+    else if(D.tl==='dots'){c.fillStyle=P.a;for(i=-4;i<=4;i++){c.beginPath();c.arc(cx+i*7*k,(after+.3)*k,(i===0?1.5:.9)*k,0,7);c.fill()}}
+    /* pre + name */
+    c.fillStyle=P.t;ft(c,D.f.b,4.9,k,0,1);c.textAlign='center';c.fillText(tx.pre,cx,pos.preY*k);
+    c.fillStyle=P.n;fitFont(c,nm,D.f.n,D.ns||11,k,D.nb,D.ni,(X1-X0-24)*k,5);c.textAlign='center';c.fillText(nm,cx,pos.nameY*k);
+    var nw=Math.min(c.measureText(nm).width+16*k,(X1-X0-20)*k),ny=pos.nameLY*k;c.strokeStyle=P.a;c.fillStyle=P.a;
+    if(D.nl==='double'){c.lineWidth=.5*k;c.beginPath();c.moveTo(cx-nw/2,ny);c.lineTo(cx+nw/2,ny);c.moveTo(cx-nw/2,ny+1.4*k);c.lineTo(cx+nw/2,ny+1.4*k);c.stroke()}
+    else if(D.nl==='dots'){for(i=-nw/2;i<=nw/2;i+=3*k){c.beginPath();c.arc(cx+i,ny,.45*k,0,7);c.fill()}}
+    else{c.fillRect(cx-nw/2,ny,nw,.6*k)}
+    /* body */
+    c.fillStyle=P.t;ft(c,D.f.b,4.8,k);para(c,tx.body(s,R.org),(X0+6)*k,pos.bodyY*k,(X1-X0-12)*k,7*k,'center');
+    /* footer */
+    var fx=(lay==='side'?X0+4:X0+4)*k;
+    c.textAlign='left';c.fillStyle=P.t;ft(c,D.f.b,3.2,k);c.fillText('Certificate No.: '+(R.doc?R.doc.docNo:'(after issue)'),fx,167*k);c.fillText('Date of issue: '+fmtDate(R.doc?R.doc.issuedAt:todayISO()),fx,172.5*k);
+    qrBlock(c,R,fx,175.5*k,15*k,k);
+    var sx=(X1-6)*k;
+    if(lay!=='side'&&A.seal){if(D.dark){c.fillStyle='rgba(255,255,255,.93)';c.beginPath();c.arc(cx,171*k,14.2*k,0,7);c.fill()}c.drawImage(A.seal,cx-13*k,158*k,26*k,26*k*A.seal.height/A.seal.width)}
+    if(lay==='side'&&A.seal){/* seal sits in the sidebar */}
+    if(A.sign){var sw=34*k;if(D.dark){c.fillStyle='rgba(255,255,255,.93)';rr(c,sx-sw-2*k,148*k,sw+4*k,sw*A.sign.height/A.sign.width+4*k,2*k);c.fill()}c.drawImage(A.sign,sx-sw,150*k,sw,sw*A.sign.height/A.sign.width)}
+    c.strokeStyle=P.a;c.lineWidth=.4*k;c.beginPath();c.moveTo(sx-48*k,173*k);c.lineTo(sx,173*k);c.stroke();
+    c.textAlign='right';c.fillStyle=P.t;ft(c,D.f.b,3.5,k,1);c.fillText('Authorised Signatory',sx,177.5*k);ft(c,D.f.b,3.1,k);c.fillText(R.org.name,sx,182.5*k);
     watermark(c,k,297,210,R);
   }
+
+  /* ---- own letterheads (used when a format does not use the printed letterpad) ---- */
+  function ownHeader(c,k,R,D){
+    var P=D.pal,A=R.A,o=R.org,W=210,w=W*k,org=String(o.name||'').toUpperCase(),i,wrapped;
+    function logo(x,y,r,ring){if(!A.logo)return;c.fillStyle='#fff';c.beginPath();c.arc(x,y,r,0,7);c.fill();if(ring){c.strokeStyle=ring;c.lineWidth=.9*k;c.stroke()}drawImgFit(c,A.logo,x-r*.82,y-r*.82,r*1.64,r*1.64)}
+    function contact(x,y,col,al,wmax){c.fillStyle=col;ft(c,D.f.b,2.7,k);c.textAlign=al;var yy=y;
+      [o.address,[o.phone?'Phone: '+o.phone:'',o.email].filter(Boolean).join('   |   '),[o.regNo?'Reg. No: '+o.regNo:'',o.cin?'CIN: '+o.cin:''].filter(Boolean).join('   |   ')].forEach(function(l){if(!l)return;wrapped=wrap(c,l,wmax*k);wrapped.forEach(function(t){c.fillText(t,x,yy);yy+=3.7*k})});return yy}
+    switch(D.hdr){
+    case 'band':
+      c.fillStyle=P.p;c.fillRect(0,0,w,50*k);c.fillStyle=P.a;c.fillRect(0,50*k,w,1.4*k);logo(25*k,25*k,14*k,P.a);
+      c.fillStyle='#fff';fitFont(c,org,D.f.h,7.2,k,1,0,(W-52)*k,4);c.textAlign='left';c.fillText(org,44*k,20*k);contact(44*k,27*k,'rgba(255,255,255,.88)','left',W-52);break;
+    case 'wave':
+      c.fillStyle=P.p;c.beginPath();c.moveTo(0,0);c.lineTo(w,0);c.lineTo(w,28*k);c.bezierCurveTo(w*.7,48*k,w*.3,10*k,0,34*k);c.closePath();c.fill();
+      c.strokeStyle=P.a;c.lineWidth=1.6*k;c.beginPath();c.moveTo(w,33*k);c.bezierCurveTo(w*.7,53*k,w*.3,15*k,0,39*k);c.stroke();
+      logo(30*k,36*k,15*k,P.a);c.fillStyle=P.p;fitFont(c,org,D.f.h,6.8,k,1,0,(W-62)*k,4);c.textAlign='left';c.fillText(org,52*k,52*k);contact(52*k,58*k,P.m,'left',W-62);break;
+    case 'center':
+      logo(w/2,18*k,11*k,P.a);c.fillStyle=P.p;fitFont(c,org,D.f.h,7.4,k,1,0,(W-40)*k,4);c.textAlign='center';c.fillText(org,w/2,41*k);
+      var yy=contact(w/2,47*k,P.m,'center',W-50);c.fillStyle=P.a;c.fillRect(22*k,yy+1*k,(W-44)*k,.8*k);c.fillStyle=P.p;c.fillRect(22*k,yy+2.8*k,(W-44)*k,.3*k);break;
+    case 'side':
+      c.fillStyle=P.p;c.fillRect(0,0,11*k,297*k);c.fillStyle=P.a;c.fillRect(11*k,0,1.2*k,297*k);logo(32*k,24*k,13*k,P.a);
+      c.fillStyle=P.p;fitFont(c,org,D.f.h,6.6,k,1,0,(W-62)*k,4);c.textAlign='left';c.fillText(org,50*k,21*k);contact(50*k,27*k,P.m,'left',W-62);break;
+    case 'memo':
+      c.fillStyle=P.p;fitFont(c,org,D.f.h,9,k,1,0,(W-44)*k,5);c.textAlign='left';c.fillText(org,22*k,30*k);
+      c.fillStyle=P.p;c.fillRect(22*k,34*k,(W-44)*k,1.2*k);c.fillRect(22*k,36.4*k,(W-44)*k,.3*k);contact(w-22*k,42*k,P.m,'right',W-44);break;
+    case 'min':
+      logo(30*k,22*k,9*k,null);c.fillStyle=P.p;ft(c,D.f.h,5.4,k,1);c.textAlign='left';track(c,org,44*k,21*k,.9*k,'left');
+      c.fillStyle=P.m;ft(c,D.f.b,2.7,k);c.fillText([o.phone,o.email].filter(Boolean).join('   ·   '),44*k,27.5*k);
+      c.fillStyle=P.p;c.fillRect(22*k,38*k,(W-44)*k,.4*k);break;
+    case 'split':
+      c.fillStyle=P.p;c.fillRect(0,0,78*k,52*k);c.fillStyle=P.a;c.fillRect(78*k,0,1.6*k,52*k);logo(26*k,26*k,12*k,P.a);
+      c.fillStyle='#fff';c.textAlign='left';var ws=org.split(/\s+/),y3=20;ws.forEach(function(x){fitFont(c,x,D.f.h,5.6,k,1,0,34*k,3.2);c.fillText(x,43*k,y3*k);y3+=7});
+      contact(w-18*k,16*k,P.t,'right',108);c.fillStyle=P.a;c.fillRect(78*k,52*k,(W-78)*k,.8*k);break;
+    }
+  }
+  function ownFooter(c,k,R,D){
+    var P=D.pal,o=R.org,W=210;c.strokeStyle=P.a;c.lineWidth=.5*k;
+    var x0=D.hdr==='side'?24:20;c.beginPath();c.moveTo(x0*k,286*k);c.lineTo((W-20)*k,286*k);c.stroke();
+    c.fillStyle=P.m;ft(c,D.f.b,2.5,k);c.textAlign='center';c.fillText([o.name,o.email,o.phone].filter(Boolean).join('  ·  '),((x0+W-20)/2)*k,291*k);
+  }
+  function docTitle(c,k,D,text,cy,W){
+    var P=D.pal,w=W*k,cx=w/2,sz,tw;c.textAlign='center';
+    switch(D.hd){
+    case 'ribbon':
+      sz=fitFont(c,text,D.f.h,4.6,k,1,0,120*k,3.2);tw=c.measureText(text).width+26*k;
+      c.fillStyle=P.p;c.beginPath();c.moveTo(cx-tw/2-8*k,cy-6.5*k);c.lineTo(cx+tw/2+8*k,cy-6.5*k);c.lineTo(cx+tw/2+3*k,cy-1.5*k);c.lineTo(cx+tw/2+8*k,cy+3.5*k);c.lineTo(cx-tw/2-8*k,cy+3.5*k);c.lineTo(cx-tw/2-3*k,cy-1.5*k);c.closePath();c.fill();
+      c.fillStyle=P.a;c.fillRect(cx-tw/2-8*k,cy+3.5*k,tw+16*k,.9*k);c.fillStyle='#fff';c.fillText(text,cx,cy);break;
+    case 'box':
+      sz=fitFont(c,text,D.f.h,4.6,k,1,0,120*k,3.2);tw=c.measureText(text).width+20*k;
+      c.strokeStyle=P.p;c.lineWidth=.7*k;c.strokeRect(cx-tw/2,cy-7*k,tw,11*k);c.strokeStyle=P.a;c.lineWidth=.3*k;c.strokeRect(cx-tw/2+1.2*k,cy-5.8*k,tw-2.4*k,8.6*k);c.fillStyle=P.p;c.fillText(text,cx,cy);break;
+    case 'left':
+      c.textAlign='left';c.fillStyle=P.a;c.fillRect(22*k,cy-6.4*k,1.8*k,9.6*k);c.fillStyle=P.p;fitFont(c,text,D.f.h,5.2,k,1,0,150*k,3.4);c.fillText(text,27*k,cy);break;
+    case 'caps':
+      c.fillStyle=P.p;ft(c,D.f.h,3.9,k,1);var tt=text.toUpperCase();track(c,tt,cx,cy,1.6*k,'center');var tw2=0,i;for(i=0;i<tt.length;i++)tw2+=c.measureText(tt.charAt(i)).width+1.6*k;
+      c.fillStyle=P.a;c.fillRect(cx-tw2/2-34*k,cy-1.6*k,28*k,.6*k);c.fillRect(cx+tw2/2+6*k,cy-1.6*k,28*k,.6*k);break;
+    case 'underline':
+      c.fillStyle=P.p;sz=fitFont(c,text,D.f.h,5.2,k,1,0,150*k,3.4);c.fillText(text,cx,cy);tw=c.measureText(text).width;c.fillStyle=P.a;c.fillRect(cx-tw/2,cy+2.4*k,tw,1.3*k);break;
+    default:
+      c.fillStyle=P.p;sz=fitFont(c,text,D.f.h,4.8,k,1,0,150*k,3.4);c.fillText(text,cx,cy);c.fillStyle=P.a;c.fillRect(cx-35*k,cy+2*k,70*k,.7*k);
+    }
+  }
+
+  var APPTS=[
+   {n:'Official Letterhead',lp:1,hd:'plain',pal:{p:'#0d2942',a:'#f5a400',t:'#10263d',m:'#5d7087'},f:{h:FF.serif,b:FF.sans},tx:{title:'APPOINTMENT LETTER',close:'With regards,',subj:'Subject: Appointment as ',body:function(s,o){return 'Dear '+(s.name||'Member')+',\n\nWe are pleased to inform you that '+o.name+' has appointed you as '+(s.designation||'')+(s.workingArea?' for '+s.workingArea:'')+', with effect from '+fmtDate(s.appointmentDate)+'.\n\nYou are requested to carry out your responsibilities with honesty, discipline and dedication, and to uphold the values and objectives of the Foundation at all times. This appointment is subject to the rules and policies of the Foundation.\n\nWe wish you a successful tenure and look forward to your valuable contribution.'}}},
+   {n:'Gold Ribbon',lp:1,hd:'ribbon',pal:{p:'#7a1630',a:'#d4a537',t:'#2e1018',m:'#7a5560'},f:{h:FF.pal,b:FF.pal},tx:{title:'LETTER OF APPOINTMENT',close:'Yours sincerely,',subj:'Re: Appointment to the post of ',body:function(s,o){return 'Dear '+(s.name||'Member')+',\n\nIt gives us great pleasure to appoint you to the post of '+(s.designation||'')+(s.workingArea?' ('+s.workingArea+')':'')+' at '+o.name+', effective '+fmtDate(s.appointmentDate)+'.\n\nIn this role you are expected to serve the community sincerely, maintain the dignity of the organisation and work in coordination with the leadership team. The terms of this appointment are governed by the Foundation’s constitution.\n\nCongratulations, and welcome to the team.'}}},
+   {n:'Boxed Notice',lp:1,hd:'box',pal:{p:'#14532d',a:'#b8860b',t:'#173b24',m:'#5a7a64'},f:{h:FF.gara,b:FF.gara},tx:{title:'Notice of Appointment',close:'Warm regards,',subj:'Designation: ',body:function(s,o){return 'To '+(s.name||'Member')+',\n\nThe Executive Committee of '+o.name+' is pleased to confirm your appointment as '+(s.designation||'')+(s.workingArea?', working area: '+s.workingArea:'')+', from '+fmtDate(s.appointmentDate)+'.\n\nPlease discharge your duties with integrity and transparency, and keep the Foundation informed of your activities. Kindly treat this letter as your formal authority within the Foundation.\n\nWith best wishes for your service.'}}},
+   {n:'Emerald Corporate',hdr:'band',hd:'left',pal:{p:'#0f5c45',a:'#c9a24b',t:'#143026',m:'#5a7a6c'},f:{h:FF.treb,b:FF.treb},tx:{title:'Appointment Order',close:'Sincerely,',subj:'Position: ',body:function(s,o){return 'Dear '+(s.name||'Member')+',\n\nWe are happy to appoint you as '+(s.designation||'')+(s.workingArea?' in '+s.workingArea:'')+' with '+o.name+', effective from '+fmtDate(s.appointmentDate)+'.\n\nYour role includes representing the Foundation with honesty, supporting its programmes and contributing to community welfare. Please follow the Foundation’s code of conduct and reporting procedure.\n\nWe look forward to a rewarding association.'}}},
+   {n:'Saffron Banner',hdr:'wave',hd:'underline',pal:{p:'#b8420f',a:'#f59e0b',t:'#3a1a08',m:'#8a5a2b'},f:{h:FF.treb,b:FF.treb},tx:{title:'Appointment Confirmation',close:'With gratitude,',subj:'Role: ',body:function(s,o){return 'Dear '+(s.name||'Member')+',\n\nWith gratitude for your commitment, '+o.name+' confirms your appointment as '+(s.designation||'')+(s.workingArea?' for '+s.workingArea:'')+' from '+fmtDate(s.appointmentDate)+'.\n\nAs a face of the Foundation, please serve with kindness, discipline and dedication. May your work bring light to many lives.\n\nWelcome aboard!'}}},
+   {n:'Midnight Executive',hdr:'split',hd:'caps',pal:{p:'#14172a',a:'#c9a24b',t:'#1d2033',m:'#6b6f88'},f:{h:FF.serif,b:FF.serif},tx:{title:'Appointment Letter',close:'Respectfully,',subj:'Subject: Appointment — ',body:function(s,o){return 'Respected '+(s.name||'Member')+',\n\nBy order of the governing body, you are hereby appointed as '+(s.designation||'')+(s.workingArea?' of '+s.workingArea:'')+' of '+o.name+', with effect from '+fmtDate(s.appointmentDate)+'.\n\nYou shall act in the best interest of the Foundation, maintain confidentiality of its records and promote its mission with dignity.\n\nThis letter is issued for official purposes.'}}},
+   {n:'Ocean Clean',hdr:'side',hd:'left',pal:{p:'#0a5d7a',a:'#1fa3b8',t:'#0b2f3b',m:'#4d7b88'},f:{h:FF.verd,b:FF.verd},tx:{title:'Appointment Notification',close:'Best regards,',subj:'Assigned role: ',body:function(s,o){return 'Hello '+(s.name||'Member')+',\n\nWe are delighted to let you know that you have been appointed as '+(s.designation||'')+(s.workingArea?' for '+s.workingArea:'')+' at '+o.name+', starting '+fmtDate(s.appointmentDate)+'.\n\nPlease support our programmes, collaborate with fellow members and uphold the Foundation’s values in everything you do.\n\nWe’re glad to have you with us.'}}},
+   {n:'Violet Elegance',hdr:'center',hd:'plain',pal:{p:'#43277a',a:'#d9b45a',t:'#26143f',m:'#7a6a9a'},f:{h:FF.pal,b:FF.pal},tx:{title:'Letter of Appointment',close:'Yours faithfully,',subj:'Appointed as ',body:function(s,o){return 'Dear '+(s.name||'Member')+',\n\nIt is our privilege to appoint you as '+(s.designation||'')+(s.workingArea?' ('+s.workingArea+')':'')+' of '+o.name+' effective '+fmtDate(s.appointmentDate)+'.\n\nWe trust that your talents and compassion will strengthen our work. Kindly carry out your duties with grace, honesty and commitment to the Foundation’s aims.\n\nWith heartfelt best wishes.'}}},
+   {n:'Classic Memo',hdr:'memo',hd:'underline',pal:{p:'#1a1a1a',a:'#8c5a2b',t:'#222',m:'#666'},f:{h:FF.times,b:FF.times},tx:{title:'OFFICE ORDER',close:'Yours truly,',subj:'Sub: Appointment of '+'',body:function(s,o){return 'Sir/Madam '+(s.name||'')+',\n\nThis is to notify that '+(s.name||'the member')+' has been appointed as '+(s.designation||'')+(s.workingArea?' for '+s.workingArea:'')+' in '+o.name+' with effect from '+fmtDate(s.appointmentDate)+'.\n\nThe appointee shall abide by the rules, regulations and directions of the Foundation and shall perform all duties assigned from time to time.\n\nThis order is issued with the approval of the competent authority.'}}},
+   {n:'Graphite Minimal',hdr:'min',hd:'caps',pal:{p:'#2b2f36',a:'#e07a1f',t:'#2b2f36',m:'#8a929c'},f:{h:FF.gothic,b:FF.gothic},tx:{title:'Appointment',close:'Regards,',subj:'Role: ',body:function(s,o){return (s.name||'Member')+',\n\nyou are appointed as '+(s.designation||'')+(s.workingArea?' — '+s.workingArea:'')+' at '+o.name+' from '+fmtDate(s.appointmentDate)+'.\n\nPlease serve with honesty, discipline and dedication, and follow the Foundation’s policies.\n\nThank you for stepping forward.'}}}
+  ];
+  function appointment(c,k,R){
+    var s=R.snap,D=R.D,P=D.pal,tx=D.tx;
+    c.fillStyle='#fff';c.fillRect(0,0,210*k,297*k);
+    if(D.lp){if(R.A.letterpad)c.drawImage(R.A.letterpad,0,0,210*k,297*k)}else{ownHeader(c,k,R,D);ownFooter(c,k,R,D)}
+    var L=D.hdr==='side'?24:22,RT=188,y0=82;
+    c.fillStyle=P.t;ft(c,D.f.b,3.7,k);c.textAlign='left';c.fillText('Ref. No.: '+(R.doc?R.doc.docNo:'(after issue)'),L*k,y0*k);
+    c.textAlign='right';c.fillText('Date: '+fmtDate(s.appointmentDate),RT*k,y0*k);c.textAlign='left';
+    ft(c,D.f.b,4.1,k,1);c.fillText('To,',L*k,(y0+10)*k);c.fillText(s.name||'',L*k,(y0+16)*k);
+    ft(c,D.f.b,3.7,k);c.fillText('Membership ID: '+(s.regNo||'')+(s.mobile?'   |   Mobile: '+s.mobile:''),L*k,(y0+22)*k);
+    docTitle(c,k,D,tx.title,(y0+38)*k,210);
+    c.fillStyle=P.t;c.textAlign='left';ft(c,D.f.b,3.9,k,1);c.fillText(tx.subj+(s.designation||''),L*k,(y0+50)*k);
+    ft(c,D.f.b,3.8,k);var y=para(c,tx.body(s,R.org),L*k,(y0+59)*k,(RT-L)*k,6.1*k);
+    c.textAlign='left';ft(c,D.f.b,3.6,k,1);c.fillStyle=P.t;c.fillText(tx.close,L*k,Math.max(y+6*k,186*k));
+    sigBlockD(c,R,k,RT*k,Math.max(y+8*k,184*k),D);
+    qrBlock(c,R,L*k,198*k,24*k,k);c.fillStyle=P.t;c.textAlign='left';ft(c,D.f.b,2.7,k);c.fillText('Scan to verify this letter',L*k,226*k);
+    watermark(c,k,210,297,R);
+  }
+  function sigBlockD(c,R,k,xRight,y,D){
+    var A=R.A,P=D.pal;
+    if(A.seal)c.drawImage(A.seal,xRight-60*k-2*k,y-4*k,22*k,22*k*A.seal.height/A.seal.width);
+    if(A.sign){var sw=34*k;c.drawImage(A.sign,xRight-sw,y+4*k,sw,sw*A.sign.height/A.sign.width)}
+    c.fillStyle=P.t;c.textAlign='right';ft(c,D.f.b,3.6,k,1);c.fillText('Authorised Signatory',xRight,y+30*k);ft(c,D.f.b,3.2,k);c.fillText(R.org.name,xRight,y+35*k);
+  }
+
+  var RECS=[
+   {n:'Official Letterhead',lp:1,hd:'plain',tbl:'stripe',stamp:'rect',pal:{p:'#0d2942',a:'#f5a400',t:'#10263d',m:'#5d7087',z:'#14966d'},f:{h:FF.serif,b:FF.sans},tx:{title:'MEMBERSHIP RECEIPT',rcv:'Received from',thanks:'Thank you for supporting '},},
+   {n:'Gold Ribbon',lp:1,hd:'ribbon',tbl:'lines',stamp:'round',pal:{p:'#7a1630',a:'#d4a537',t:'#2e1018',m:'#7a5560',z:'#7a1630'},f:{h:FF.pal,b:FF.pal},tx:{title:'OFFICIAL RECEIPT',rcv:'Received with thanks from',thanks:'With gratitude from '}},
+   {n:'Boxed Ledger',lp:1,hd:'box',tbl:'grid',stamp:'tick',pal:{p:'#14532d',a:'#b8860b',t:'#173b24',m:'#5a7a64',z:'#14802f'},f:{h:FF.gara,b:FF.gara},tx:{title:'Payment Receipt',rcv:'Received from',thanks:'Your contribution strengthens '}},
+   {n:'Emerald Corporate',hdr:'band',hd:'left',tbl:'card',stamp:'round',pal:{p:'#0f5c45',a:'#c9a24b',t:'#143026',m:'#5a7a6c',z:'#0f8a62'},f:{h:FF.treb,b:FF.treb},tx:{title:'Membership Fee Receipt',rcv:'Paid by',thanks:'Thank you for being part of '}},
+   {n:'Saffron Banner',hdr:'wave',hd:'underline',tbl:'stripe',stamp:'ribbon',pal:{p:'#b8420f',a:'#f59e0b',t:'#3a1a08',m:'#8a5a2b',z:'#c2410c'},f:{h:FF.treb,b:FF.treb},tx:{title:'Donation / Fee Receipt',rcv:'Received from',thanks:'Heartfelt thanks from '}},
+   {n:'Midnight Executive',hdr:'split',hd:'caps',tbl:'lines',stamp:'rect',pal:{p:'#14172a',a:'#c9a24b',t:'#1d2033',m:'#6b6f88',z:'#14172a'},f:{h:FF.serif,b:FF.serif},tx:{title:'Receipt of Payment',rcv:'Received from',thanks:'We acknowledge your support of '}},
+   {n:'Ocean Ticket',hdr:'side',hd:'left',tbl:'ticket',stamp:'tick',pal:{p:'#0a5d7a',a:'#1fa3b8',t:'#0b2f3b',m:'#4d7b88',z:'#0a8f7a'},f:{h:FF.verd,b:FF.verd},tx:{title:'Payment Ticket',rcv:'Payer',thanks:'Thanks for supporting '}},
+   {n:'Violet Elegance',hdr:'center',hd:'plain',tbl:'card',stamp:'round',pal:{p:'#43277a',a:'#d9b45a',t:'#26143f',m:'#7a6a9a',z:'#5b2fa8'},f:{h:FF.pal,b:FF.pal},tx:{title:'Receipt',rcv:'Received gratefully from',thanks:'With sincere thanks, '}},
+   {n:'Classic Voucher',hdr:'memo',hd:'underline',tbl:'grid',stamp:'rect',pal:{p:'#1a1a1a',a:'#8c5a2b',t:'#222',m:'#666',z:'#8c1f1f'},f:{h:FF.times,b:FF.times},tx:{title:'CASH / ONLINE VOUCHER',rcv:'Received from Shri/Smt.',thanks:'Received for the account of '}},
+   {n:'Graphite Minimal',hdr:'min',hd:'caps',tbl:'lines',stamp:'tick',pal:{p:'#2b2f36',a:'#e07a1f',t:'#2b2f36',m:'#8a929c',z:'#2b2f36'},f:{h:FF.gothic,b:FF.gothic},tx:{title:'Receipt',rcv:'From',thanks:'Thank you — '}}
+  ];
+  function receipt(c,k,R){
+    var s=R.snap,D=R.D,P=D.pal,tx=D.tx,L=D.hdr==='side'?24:22,RT=188,y0=90,i;
+    c.fillStyle='#fff';c.fillRect(0,0,210*k,297*k);
+    if(D.lp){if(R.A.letterpad)c.drawImage(R.A.letterpad,0,0,210*k,297*k)}else{ownHeader(c,k,R,D);ownFooter(c,k,R,D)}
+    docTitle(c,k,D,tx.title,(y0+2)*k,210);
+    c.fillStyle=P.t;ft(c,D.f.b,3.7,k);c.textAlign='left';c.fillText('Receipt No.: '+(R.doc?R.doc.docNo:'(after issue)'),L*k,(y0+14)*k);c.textAlign='right';c.fillText('Date: '+fmtDate(s.paidOn),RT*k,(y0+14)*k);
+    var rows=[[tx.rcv,s.name],['Membership ID',s.regNo],['Membership',s.plan],['Payment mode',s.paymentMode],['Reference / Txn',s.reference],['Payment date',fmtDate(s.paidOn)],['Amount',money(s.amount)],['In words','Rupees '+words(s.amount)+' Only']];
+    var y=(y0+25)*k,rh=8*k,tw=(RT-L)*k,x0=L*k,tb=D.tbl;
+    if(tb==='ticket'){c.strokeStyle=P.p;c.lineWidth=.5*k;c.setLineDash([2*k,1.4*k]);c.strokeRect(x0-3*k,y-9*k,tw+6*k,rows.length*rh+12*k);c.setLineDash([]);c.fillStyle='#fff';[[x0-3*k,y+14*k],[x0+tw+3*k,y+14*k]].forEach(function(q){c.beginPath();c.arc(q[0],q[1],2.6*k,0,7);c.fill();c.strokeStyle=P.p;c.stroke()})}
+    rows.forEach(function(r,i){
+      var amt=i===6,ry=y+i*rh;
+      if(tb==='stripe'){c.fillStyle=amt?P.a:(i%2?'rgba(0,0,0,.025)':'rgba(0,0,0,.06)');if(amt)c.globalAlpha=.28;c.fillRect(x0,ry-5.2*k,tw,rh);c.globalAlpha=1}
+      else if(tb==='lines'){c.strokeStyle=P.a;c.lineWidth=.25*k;c.setLineDash([1*k,1*k]);c.beginPath();c.moveTo(x0,ry+2.4*k);c.lineTo(x0+tw,ry+2.4*k);c.stroke();c.setLineDash([]);if(amt){c.fillStyle=P.a;c.globalAlpha=.18;c.fillRect(x0,ry-5.2*k,tw,rh);c.globalAlpha=1}}
+      else if(tb==='grid'){c.strokeStyle=P.p;c.lineWidth=.3*k;c.strokeRect(x0,ry-5.2*k,tw,rh);c.beginPath();c.moveTo(x0+42*k,ry-5.2*k);c.lineTo(x0+42*k,ry+2.8*k);c.stroke();if(amt){c.fillStyle=P.a;c.globalAlpha=.22;c.fillRect(x0,ry-5.2*k,tw,rh);c.globalAlpha=1}}
+      else if(tb==='card'){c.fillStyle=amt?P.a:'rgba(0,0,0,.04)';if(amt)c.globalAlpha=.3;rr(c,x0,ry-5*k,tw,rh-1*k,1.6*k);c.fill();c.globalAlpha=1;c.fillStyle=amt?P.p:P.a;c.fillRect(x0,ry-5*k,1.6*k,rh-1*k)}
+      else if(tb==='ticket'){if(i>0){c.strokeStyle='rgba(0,0,0,.12)';c.lineWidth=.2*k;c.beginPath();c.moveTo(x0,ry-4.8*k);c.lineTo(x0+tw,ry-4.8*k);c.stroke()}if(amt){c.fillStyle=P.a;c.globalAlpha=.18;c.fillRect(x0,ry-4.8*k,tw,rh);c.globalAlpha=1}}
+      c.fillStyle=P.m;ft(c,D.f.b,3.2,k,1);c.textAlign='left';c.fillText(r[0],x0+3*k,ry);
+      c.fillStyle=P.t;ft(c,D.f.b,amt?4.6:3.7,k,amt);var tt=String(r[1]||'-');fitFont(c,tt,D.f.b,amt?4.6:3.7,k,amt,0,(tw-48*k),2.6);c.fillText(tt,x0+(tb==='grid'?45:46)*k,ry)});
+    var ey=y+rows.length*rh;
+    /* PAID stamp */
+    var sx=150*k,sy=ey+16*k;c.save();c.translate(sx,sy);c.rotate(-.18);c.strokeStyle=P.z;c.fillStyle=P.z;c.lineWidth=.9*k;
+    if(D.stamp==='round'){c.beginPath();c.arc(0,0,15*k,0,7);c.stroke();c.lineWidth=.35*k;c.beginPath();c.arc(0,0,12.8*k,0,7);c.stroke();c.textAlign='center';ft(c,FF.sans,7,k,1);c.fillText('PAID',0,2.4*k);ft(c,FF.sans,2.2,k,1);c.fillText('★ VERIFIED ★',0,7.6*k);c.fillText(fmtDate(s.paidOn),0,-6.4*k)}
+    else if(D.stamp==='tick'){c.beginPath();c.arc(0,0,13*k,0,7);c.stroke();c.lineWidth=1.8*k;c.beginPath();c.moveTo(-6*k,0);c.lineTo(-1.8*k,4.8*k);c.lineTo(6.5*k,-5*k);c.stroke();c.textAlign='left';ft(c,FF.sans,3,k,1);c.fillText('PAYMENT',17*k,-1*k);c.fillText('RECEIVED',17*k,3*k)}
+    else if(D.stamp==='ribbon'){c.fillStyle=P.z;c.beginPath();c.moveTo(-22*k,-5*k);c.lineTo(22*k,-5*k);c.lineTo(17*k,2*k);c.lineTo(22*k,9*k);c.lineTo(-22*k,9*k);c.lineTo(-17*k,2*k);c.closePath();c.fill();c.fillStyle='#fff';c.textAlign='center';ft(c,FF.sans,6.4,k,1);c.fillText('PAID',0,5.4*k)}
+    else{ft(c,FF.sans,8,k,1);var pw=c.measureText('PAID').width+12*k;rr(c,-pw/2,-8*k,pw,16*k,2*k);c.stroke();c.textAlign='center';c.fillText('PAID',0,3*k)}
+    c.restore();
+    c.fillStyle=P.t;ft(c,D.f.b,3.2,k,0,1);c.textAlign='left';c.fillText(tx.thanks+R.org.name+'. Membership fees are non-refundable.',L*k,(ey/k+34)*k);
+    sigBlockD(c,R,k,RT*k,ey+36*k-0*k,D);
+    qrBlock(c,R,L*k,ey+40*k,24*k,k);ft(c,D.f.b,2.7,k);c.textAlign='left';c.fillStyle=P.t;c.fillText('Scan to verify this receipt',L*k,ey+68*k);
+    watermark(c,k,210,297,R);
+  }
+
+  var DESIGNS={certificate:CERTS,appointment:APPTS,receipt:RECS};
 
   function renderPage(pg,k){
     var cv=document.createElement('canvas');cv.width=Math.round(pg.w*k);cv.height=Math.round(pg.h*k);
@@ -326,7 +548,7 @@ function mount(root, ctx){
   }
   function issue(reissue){
     var m=S.sel;if(!m||S.busy)return;S.busy=true;setMsg('info','Issuing…');draw();
-    var body={type:S.type,memberId:m.id,theme:theme().name,fields:S.fields,reissue:!!reissue};
+    var body={type:S.type,memberId:m.id,theme:(DESIGNS[S.type]?designFor(S.type).n+' \u00b7 F'+S.design[S.type]:theme().name),fields:S.fields,reissue:!!reissue};
     if(S.type==='receipt'&&!m.payment.paid)body.payment={amount:Number(S.pay.amount),mode:S.pay.mode,reference:S.pay.reference,note:S.pay.note,paidOn:S.pay.paidOn};
     return ctx.api('/api/sac/documents',{method:'POST',body:JSON.stringify(body)}).then(function(r){
       S.issued=r.document;return qrCanvas(r.document.verifyUrl).then(function(q){S.qrImg=q;
@@ -336,7 +558,7 @@ function mount(root, ctx){
   function openDoc(d){
     S.busy=true;setMsg('info','Opening document…');S.tab='studio';draw();
     return ctx.api('/api/sac/members/'+d.memberId).then(function(r){
-      S.sel=r.member;S.selPhoto=r.photo||'';S.detail=r;S.type=d.type;S.issued=d;S.fields={};S.pay={};
+      S.sel=r.member;S.selPhoto=r.photo||'';S.detail=r;S.type=d.type;S.issued=d;var fm=/\bF(\d+)\s*$/.exec(d.theme||'');if(fm&&DESIGNS[d.type]&&+fm[1]>=1&&+fm[1]<=10)S.design[d.type]=+fm[1];S.fields={};S.pay={};
       return Promise.all([loadPhoto(S.selPhoto),prepAssets(),qrCanvas(d.verifyUrl).then(function(q){S.qrImg=q})]);
     }).then(function(){setMsg(d.status==='revoked'?'err':'', d.status==='revoked'?'This document has been revoked.':'')}).catch(function(e){setMsg('err',e.message)}).then(function(){S.busy=false;draw();paintPreview()});
   }
@@ -433,6 +655,9 @@ function mount(root, ctx){
       (S.issued&&isAdmin()&&S.issued.status==='issued'?'<button class="sac-btn alt" data-act="reissue">Re-issue</button>':'')+
       (S.issued?'<button class="sac-btn alt" data-act="newdoc">New</button>':'')+'</div>'+
       (S.issued?'<div class="sac-sub" style="margin-top:8px">No: <b>'+esc(S.issued.docNo)+'</b> · Verify: <span style="overflow-wrap:anywhere">'+esc(S.issued.verifyUrl)+'</span> <button class="sac-btn alt" style="min-height:32px;padding:4px 10px" data-act="copy">Copy</button></div>':'<div class="sac-sub" style="margin-top:8px">Downloads and print are enabled after the document is issued (it then gets its number and verification QR).</div>')+'</div>';
+    if(DESIGNS[S.type]){var cur=designFor(S.type);
+      h+='<div class="sac-card"><b>Design format</b> <span class="sac-badge ok">'+S.design[S.type]+'. '+esc(cur.n)+'</span><div class="sac-sub" style="margin:4px 0 10px">Choose any of the 10 formats \u2014 each has its own layout, fonts, colours and wording.</div><div class="sac-dsg">'+
+        DESIGNS[S.type].map(function(x,i){return '<button class="sac-ds" data-act="design" data-i="'+(i+1)+'" aria-pressed="'+(S.design[S.type]===i+1)+'"><canvas data-dsg="'+i+'"></canvas><b>'+(i+1)+'. '+esc(x.n)+'</b></button>'}).join('')+'</div></div>'}
     h+='<div class="sac-prev" id="sac-prev" aria-label="Document preview"></div>';
     return h;
     function fld(l,k,t){return '<div><label>'+l+'</label><input data-fd="'+k+'" type="'+(t||'text')+'" value="'+esc(S.fields[k]||'')+'"'+dis+'></div>'}
@@ -485,7 +710,13 @@ function mount(root, ctx){
     root.innerHTML='<div class="sac"><div class="sac-top"><div><h2>AK-SAC · Members &amp; Documents</h2><div class="sac-sub">'+esc(S.org.name)+' · '+esc(S.role||'')+'</div></div>'+(ctx.onBack?'<button class="sac-btn alt" data-act="back">← All Functions</button>':'')+'</div>'+
       '<div class="sac-tabs" role="tablist">'+tabs.map(function(t){return '<button class="sac-tab" role="tab" data-act="tab" data-t="'+t[0]+'" aria-selected="'+(S.tab===t[0])+'">'+t[1]+'</button>'}).join('')+'</div>'+(S.tab==='members'||S.tab==='history'?msgHtml():'')+body+'</div>';
     if(keepFocus){var el=root.querySelector('[data-f="'+keepFocus+'"],[data-fd="'+keepFocus+'"],[data-p="'+keepFocus+'"]');if(el&&el.tagName==='INPUT'){el.focus();try{el.setSelectionRange(sel,sel)}catch(e){}}}
-    if(S.tab==='studio')paintPreview();
+    if(S.tab==='studio'){paintPreview();paintDesigns()}
+  }
+  function paintDesigns(){
+    var type=S.type,list=DESIGNS[type];if(!list)return;var cvs=root.querySelectorAll('canvas[data-dsg]');if(!cvs.length)return;
+    var pg=pagesFor(type)[0],sample={name:'Rahul Sharma',regNo:'NSF-M-0001',plan:'Life Member',mobile:'98XXXXXX10',designation:'District Coordinator',workingArea:'Jaipur',validity:'Lifetime',appointmentDate:todayISO(),amount:1100,paymentMode:'UPI',reference:'UPI2026XXXX',paidOn:todayISO()};
+    [].forEach.call(cvs,function(cv){var i=+cv.getAttribute('data-dsg'),k=pg.w>150?1.25:.85;cv.width=Math.round(pg.w*k);cv.height=Math.round(pg.h*k);
+      var c=cv.getContext('2d');c.textBaseline='alphabetic';try{pg.draw(c,k,{t:theme(),D:list[i],org:S.org,snap:sample,doc:{docNo:'NSF/'+type.slice(0,3).toUpperCase()+'/2026/0001',issuedAt:todayISO()},draft:false,A:S.A||{},photo:null,qr:null})}catch(e){}});
   }
   function paintPreview(){
     var box=root.querySelector('#sac-prev');if(!box||!S.sel)return;box.innerHTML='';
@@ -502,6 +733,7 @@ function mount(root, ctx){
     else if(a==='doc')selectMember(id);
     else if(a==='mprev'){S.mem.page--;loadMembers()}else if(a==='mnext'){S.mem.page++;loadMembers()}
     else if(a==='hprev'){S.hist.page--;loadHistory()}else if(a==='hnext'){S.hist.page++;loadHistory()}
+    else if(a==='design'){S.design[S.type]=Number(b.getAttribute('data-i'));saveDesign();draw()}
     else if(a==='type'){S.type=b.getAttribute('data-t');S.issued=null;S.qrImg=null;setMsg();draw()}
     else if(a==='pickm')selectMember(id);
     else if(a==='issue')issue(false);
