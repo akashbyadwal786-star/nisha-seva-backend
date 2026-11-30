@@ -628,6 +628,59 @@ module.exports = function registerSacRoutes(deps) {
     } catch (e) { console.error('SAC VERIFY:', e); res.status(500).json({ valid: false, message: 'Verification is temporarily unavailable.' }); }
   });
 
+  /* ---------- public member directory (website: Organization menu) ----------
+     Shows only approved + active members, and only name / role / area / join year / photo.
+     Mobile, e-mail, address and payment details are never returned. */
+  function publicGroup(m) {
+    const t = `${m.role} ${m.designation}`.toLowerCase();
+    if (/board|director|trustee|president|chairman|chairperson|treasurer|secretary|founder|advisor|adviser/.test(t)) return 'board';
+    if (/leader|coordinator|head|in-?charge|captain|convener|lead\b/.test(t)) return 'leader';
+    return 'member';
+  }
+  app.get('/api/public/members', publicFormLimiter, async (req, res) => {
+    try {
+      await ready;
+      const [rows, flags] = await Promise.all([loadMemberRows(), loadFlags()]);
+      const out = rows.map((r) => normalizeMember(r, flags.get(Number(r.id))))
+        .filter((m) => m.approval === 'approved' && m.active)
+        .map((m) => {
+          const generic = /^(member|general member)$/i.test(m.designation || '');
+          return {
+            id: m.id,
+            name: m.name,
+            group: publicGroup(m),
+            designation: generic ? '' : (m.designation || ''),
+            area: m.area || '',
+            since: (m.joined || '').slice(0, 4),
+            photo: `/api/public/members/${m.id}/photo`
+          };
+        });
+      res.set('Cache-Control', 'public, max-age=60');
+      res.json({ members: out });
+    } catch (e) { console.error('SAC PUBLIC MEMBERS:', e); res.status(500).json({ error: 'Members could not be loaded.' }); }
+  });
+
+  app.get('/api/public/members/:id/photo', publicFormLimiter, async (req, res) => {
+    try {
+      await ready;
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) return res.status(404).end();
+      const r = await pool.query('SELECT id, data, created_at FROM members WHERE id=$1', [id]);
+      if (!r.rows.length) return res.status(404).end();
+      const f = await pool.query('SELECT approval, active FROM nsf_sac_member_flags WHERE member_id=$1', [id]);
+      const m = normalizeMember(r.rows[0], f.rows[0]);
+      if (m.approval !== 'approved' || !m.active) return res.status(404).end();
+      const photo = memberPhoto(r.rows[0].data || {});
+      if (!photo) return res.status(404).end();
+      res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.set('Cache-Control', 'public, max-age=300');
+      if (/^https:\/\//i.test(photo)) return res.redirect(302, photo);
+      const mm = /^data:(image\/(?:png|jpe?g|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(photo);
+      if (!mm) return res.status(404).end();
+      res.type(mm[1]).send(Buffer.from(mm[2], 'base64'));
+    } catch (e) { console.error('SAC PUBLIC MEMBER PHOTO:', e); res.status(500).end(); }
+  });
+
   app.get('/sac-verify/:token', publicFormLimiter, (req, res) => {
     const token = String(req.params.token || '');
     const safeToken = TOKEN_RE.test(token) ? token.toLowerCase() : '';
