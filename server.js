@@ -203,6 +203,9 @@ app.use(
   express.static(uploadsDir)
 );
 
+/* AK-SAC: allow the admin page to load /admin/sac/sac-module.js even from another origin (helmet defaults to same-origin) */
+app.use('/admin/sac', (req, res, next) => { res.set('Cross-Origin-Resource-Policy', 'cross-origin'); next(); });
+
 app.use(
   '/admin',
   express.static(
