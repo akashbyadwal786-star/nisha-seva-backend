@@ -371,6 +371,16 @@ function mount(root, ctx){
     if(!n)return go();[].forEach.call(imgsEl,function(im){if(im.complete){if(++done===n)go()}else im.onload=function(){if(++done===n)go()}});
   }
 
+  function photoToDataUrl(file){
+    return new Promise(function(res,rej){
+      if(!file||!/^image\//.test(file.type)){rej(new Error('Please choose an image file (JPG, PNG or WebP).'));return}
+      var url=URL.createObjectURL(file),img=new Image();
+      img.onload=function(){var max=600,r=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*r));c.height=Math.max(1,Math.round(img.height*r));
+        var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',.85))};
+      img.onerror=function(){URL.revokeObjectURL(url);rej(new Error('This image could not be read.'))};img.src=url;
+    });
+  }
+
   /* ---------------- views ---------------- */
   function badge(a){var cls=a==='approved'||a==='registered'?'ok':a==='pending'?'warn':'bad';return '<span class="sac-badge '+cls+'">'+esc(a)+'</span>'}
   function msgHtml(){return S.msg?'<div class="sac-msg '+S.msg.kind+'" role="status">'+esc(S.msg.text)+'</div>':''}
@@ -439,7 +449,8 @@ function mount(root, ctx){
     return o;
   }
   function viewThemes(){
-    return '<div class="sac-card"><b>Document themes</b><div class="sac-sub" style="margin:4px 0 10px">'+(isAdmin()?'Pick a theme. It is saved for all documents.':'Only Admin/President can change the theme.')+'</div><div class="sac-th">'+
+    var cur=theme();
+    return '<div class="sac-card"><b>Document themes</b> <span class="sac-badge ok">Current: '+esc(cur.name)+'</span>'+(isAdmin()?'':'<div class="sac-msg info">You are signed in as '+esc(S.role||'secretary')+'. Themes can be changed only after logging in as <b>Admin / President</b> (Admin button on top → Secretary Panel → AK-SAC Module → Themes).</div>')+'<div class="sac-sub" style="margin:4px 0 10px">'+(isAdmin()?'Pick a theme. It is saved for all documents.':'Only Admin/President can change the theme.')+'</div><div class="sac-th">'+
      THEMES.map(function(t){return '<button class="sac-t" data-act="theme" data-id="'+t.id+'" aria-pressed="'+(S.themeId===t.id&&!S.custom)+'"><div class="sac-sw"><i style="background:'+t.p+'"></i><i style="background:'+t.a+'"></i><i style="background:'+t.s+'"></i></div><b style="font-size:.82rem">'+esc(t.name)+'</b></button>'}).join('')+'</div></div>'+msgHtml();
   }
   function modalMember(id){
@@ -447,13 +458,19 @@ function mount(root, ctx){
       var m=r.member,ov=document.createElement('div');ov.className='sac-overlay sac';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
       var raw=(r.fields||[]).map(function(f){return '<dt>'+esc(f[0])+'</dt><dd>'+esc(f[1])+'</dd>'}).join('');
       ov.innerHTML='<div class="sac-sheet"><div class="sac-row" style="justify-content:space-between"><b style="font-size:1.1rem">'+esc(m.name)+'</b><button class="sac-btn alt" data-x="close">Close</button></div>'+
-       '<div class="sac-chips" style="margin:8px 0">'+badge(m.approval)+(m.active?'<span class="sac-badge ok">active</span>':'<span class="sac-badge bad">inactive</span>')+'</div>'+
+       '<div class="sac-row" style="margin:10px 0">'+(r.photo?'<img alt="Member photo" src="'+esc(r.photo)+'" style="width:84px;height:104px;object-fit:cover;border-radius:10px;border:1px solid #cdd7e2">':'<div style="width:84px;height:104px;border-radius:10px;background:#e4e9ef;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.4rem">'+esc(String(m.name||'?').split(/\s+/).slice(0,2).map(function(w){return w.charAt(0).toUpperCase()}).join(''))+'</div>')+(isAdmin()?'<label class="sac-btn alt" style="cursor:pointer;display:inline-flex;align-items:center">📷 '+(r.photo?'Change photo':'Add photo')+'<input type="file" accept="image/*" data-x="photo" hidden></label>':'<span class="sac-sub">Photo can be added while creating the member, or by Admin.</span>')+'</div>'+'<div class="sac-chips" style="margin:8px 0">'+badge(m.approval)+(m.active?'<span class="sac-badge ok">active</span>':'<span class="sac-badge bad">inactive</span>')+'</div>'+
        '<dl class="sac-dl"><dt>Member ID</dt><dd>'+esc(m.regNo)+'</dd><dt>Plan</dt><dd>'+esc(m.plan)+'</dd><dt>Mobile</dt><dd>'+esc(m.mobile)+'</dd><dt>Email</dt><dd>'+esc(m.email)+'</dd><dt>Payment</dt><dd>'+esc(m.payment.status)+(m.payment.amount?' · '+esc(money(m.payment.amount)):'')+'</dd><dt>Joined</dt><dd>'+esc(fmtDate(m.joined))+'</dd><dt>Validity</dt><dd>'+esc(m.validity)+'</dd><dt>Referred by</dt><dd>'+esc(r.referrer?r.referrer.name:m.referredBy||'-')+'</dd><dt>Downline</dt><dd>'+esc(r.downline.length)+' member(s)</dd></dl>'+
        (isAdmin()?'<div class="sac-row" style="margin-top:12px"><button class="sac-btn gold" data-x="approve">Mark approved</button><button class="sac-btn alt" data-x="pending">Mark pending</button><button class="sac-btn alt" data-x="toggle">'+(m.active?'Deactivate':'Activate')+'</button></div>':'')+
        '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">All stored fields</summary><dl class="sac-dl" style="margin-top:8px">'+raw+'</dl></details>'+
        '<div class="sac-row" style="margin-top:12px"><button class="sac-btn" data-x="mk">Create document</button></div></div>';
       document.body.appendChild(ov);
       function flag(body){ctx.api('/api/sac/members/'+id+'/flags',{method:'PUT',body:JSON.stringify(body)}).then(function(){ov.remove();loadMembers()}).catch(function(e){setMsg('err',e.message);ov.remove();draw()})}
+      ov.addEventListener('change',function(ev){
+        if(!ev.target.getAttribute||ev.target.getAttribute('data-x')!=='photo')return;
+        photoToDataUrl(ev.target.files[0]).then(function(u){
+          return ctx.api('/api/sac/members/'+id,{method:'PATCH',body:JSON.stringify({photo:u})});
+        }).then(function(){ov.remove();setMsg('ok','Photo saved.');loadMembers().then(function(){modalMember(id)})}).catch(function(e){setMsg('err',e.message);ov.remove();draw()});
+      });
       ov.addEventListener('click',function(ev){var x=ev.target.getAttribute&&ev.target.getAttribute('data-x');
         if(ev.target===ov||x==='close')ov.remove();else if(x==='mk'){ov.remove();selectMember(id)}
         else if(x==='approve')flag({approval:'approved'});else if(x==='pending')flag({approval:'pending'});else if(x==='toggle')flag({active:!m.active})});
