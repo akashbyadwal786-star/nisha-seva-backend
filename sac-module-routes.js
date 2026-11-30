@@ -188,6 +188,19 @@ module.exports = function registerSacRoutes(deps) {
       revoked_at TIMESTAMPTZ
     );
     CREATE INDEX IF NOT EXISTS nsf_sac_documents_member_idx ON nsf_sac_documents(member_id, created_at DESC);
+    CREATE TABLE IF NOT EXISTS nsf_sac_free_docs (
+      id BIGSERIAL PRIMARY KEY,
+      doc_type VARCHAR(24) NOT NULL,
+      doc_no VARCHAR(40) NOT NULL UNIQUE,
+      snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
+      theme VARCHAR(80),
+      verify_token VARCHAR(64) NOT NULL UNIQUE,
+      status VARCHAR(16) NOT NULL DEFAULT 'issued',
+      issued_by VARCHAR(24) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      revoked_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS nsf_sac_free_docs_type_idx ON nsf_sac_free_docs(doc_type, created_at DESC);
     CREATE TABLE IF NOT EXISTS nsf_sac_settings (
       key VARCHAR(60) PRIMARY KEY,
       value JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -204,6 +217,8 @@ module.exports = function registerSacRoutes(deps) {
   ready.catch(() => {}); // already logged by initializeTable; avoids an unhandled rejection at startup
 
   const staff = (req, res, next) => (req.userRole === 'admin' || req.userRole === 'secretary')
+    ? next() : res.status(403).json({ error: 'Forbidden' });
+  const staffOrCoord = (req, res, next) => (req.userRole === 'admin' || req.userRole === 'secretary' || req.userRole === 'coordinator')
     ? next() : res.status(403).json({ error: 'Forbidden' });
   const adminOnly = (req, res, next) => req.userRole === 'admin'
     ? next() : res.status(403).json({ error: 'Only Admin/President can do this.' });
@@ -588,13 +603,106 @@ module.exports = function registerSacRoutes(deps) {
   });
 
   /* ---------- private artwork (letterpad, logo, seal, signature) ---------- */
-  app.get('/api/sac/assets/:name', requireAdmin, staff, (req, res) => {
+  app.get('/api/sac/assets/:name', requireAdmin, staffOrCoord, (req, res) => {
     const name = String(req.params.name || '');
     if (!ASSET_FILES.has(name)) return res.status(404).json({ error: 'Unknown asset.' });
     const full = path.join(assetDir, name);
     if (!fs.existsSync(full)) return res.status(404).json({ error: `Asset file missing on the server: sac-private-assets/${name}` });
     res.set('Cache-Control', 'private, max-age=3600');
     return res.sendFile(full);
+  });
+
+  /* ---------- free documents: official letters + internship certificates (not tied to a member) ---------- */
+  const FREE_TYPES = {
+    letter: { label: 'Official Letter', code: 'LTR', roles: ['admin', 'secretary'] },
+    internship: { label: 'Internship Certificate', code: 'INT', roles: ['admin', 'secretary', 'coordinator'] }
+  };
+  const freeView = (r) => ({
+    id: Number(r.id), type: r.doc_type, typeLabel: (FREE_TYPES[r.doc_type] || {}).label || r.doc_type,
+    docNo: r.doc_no, token: r.verify_token, verifyUrl: `${baseUrl}/sac-verify/${r.verify_token}`,
+    status: r.status, issuedBy: r.issued_by, theme: r.theme || '', issuedAt: r.created_at, revokedAt: r.revoked_at,
+    snapshot: r.snapshot || {}
+  });
+  function cleanFields(f) {
+    const out = {};
+    Object.keys(f || {}).slice(0, 40).forEach((k) => {
+      if (!/^[A-Za-z0-9_]{1,40}$/.test(k)) return;
+      const long = k === 'body' || k === 'agenda' || k === 'work' || k === 'strengths';
+      let v = String(f[k] == null ? '' : f[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
+      v = long ? v.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 3500)
+               : v.replace(/\s+/g, ' ').trim().slice(0, 300);
+      out[k] = v;
+    });
+    return out;
+  }
+
+  app.post('/api/sac/free-documents', requireAdmin, staffOrCoord, writeLimiter, async (req, res) => {
+    let client;
+    try {
+      await ready;
+      const b = req.body || {};
+      const type = String(b.type || '');
+      const T = FREE_TYPES[type];
+      if (!T) return res.status(400).json({ error: 'Unknown document type.' });
+      if (!T.roles.includes(req.userRole)) return res.status(403).json({ error: 'Your role cannot issue this document.' });
+      const snap = cleanFields(b.fields);
+      if (type === 'letter' && (!snap.letterType || !snap.body)) return res.status(400).json({ error: 'Choose a letter type and write the letter text.' });
+      if (type === 'internship' && (!snap.name || !snap.domain)) return res.status(400).json({ error: 'Student name and internship field are required.' });
+      snap.name = snap.name || snap.toName || '';
+      client = await pool.connect();
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock($1)', [847261951]);
+      const year = new Date().getUTCFullYear();
+      const prefix = `NSF/${T.code}/${year}/`;
+      const cnt = await client.query('SELECT COUNT(*)::int AS n FROM nsf_sac_free_docs WHERE doc_type=$1 AND doc_no LIKE $2', [type, prefix + '%']);
+      const docNo = prefix + String((cnt.rows[0].n || 0) + 1).padStart(4, '0');
+      const token = crypto.randomBytes(18).toString('hex');
+      const ins = await client.query(
+        `INSERT INTO nsf_sac_free_docs(doc_type,doc_no,snapshot,theme,verify_token,issued_by)
+         VALUES($1,$2,$3::jsonb,$4,$5,$6)
+         RETURNING id, doc_type, doc_no, snapshot, theme, verify_token, status, issued_by, created_at, revoked_at`,
+        [type, docNo, JSON.stringify(snap), clean(b.theme, 80), token, req.userRole]
+      );
+      await client.query('COMMIT');
+      await audit(req, 'free_document_issue', { type, docNo });
+      res.status(201).json({ ok: true, document: freeView(ins.rows[0]) });
+    } catch (e) {
+      if (client) { try { await client.query('ROLLBACK'); } catch (_) {} }
+      console.error('SAC FREE ISSUE:', e);
+      res.status(500).json({ error: 'Document could not be issued. Nothing was saved.' });
+    } finally { if (client) client.release(); }
+  });
+
+  app.get('/api/sac/free-meta', requireAdmin, staffOrCoord, (req, res) => { res.set('Cache-Control', 'private, no-store'); res.json({ org: ORG, role: req.userRole }); });
+
+  app.get('/api/sac/free-documents', requireAdmin, staffOrCoord, async (req, res) => {
+    try {
+      await ready;
+      const allowed = Object.keys(FREE_TYPES).filter((t) => FREE_TYPES[t].roles.includes(req.userRole));
+      const want = clean(req.query.type, 24);
+      const types = want && allowed.includes(want) ? [want] : allowed;
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 10));
+      const tot = await pool.query('SELECT COUNT(*)::int AS n FROM nsf_sac_free_docs WHERE doc_type = ANY($1)', [types]);
+      const r = await pool.query(
+        `SELECT id, doc_type, doc_no, snapshot, theme, verify_token, status, issued_by, created_at, revoked_at
+           FROM nsf_sac_free_docs WHERE doc_type = ANY($1) ORDER BY id DESC LIMIT $2 OFFSET $3`,
+        [types, limit, (page - 1) * limit]);
+      res.set('Cache-Control', 'private, no-store');
+      res.json({ documents: r.rows.map(freeView), total: tot.rows[0].n, page, pages: Math.max(1, Math.ceil(tot.rows[0].n / limit)) });
+    } catch (e) { console.error('SAC FREE LIST:', e); res.status(500).json({ error: 'Documents could not be loaded.' }); }
+  });
+
+  app.post('/api/sac/free-documents/:id/revoke', requireAdmin, adminOnly, writeLimiter, async (req, res) => {
+    try {
+      await ready;
+      const id = Number(req.params.id);
+      if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid document.' });
+      const r = await pool.query(`UPDATE nsf_sac_free_docs SET status='revoked', revoked_at=NOW() WHERE id=$1 AND status='issued' RETURNING doc_no`, [id]);
+      if (!r.rows.length) return res.status(404).json({ error: 'Document not found or already revoked.' });
+      await audit(req, 'free_document_revoke', { docNo: r.rows[0].doc_no });
+      res.json({ ok: true });
+    } catch (e) { console.error('SAC FREE REVOKE:', e); res.status(500).json({ error: 'Could not revoke.' }); }
   });
 
   /* ---------- public QR verification (limited fields only) ---------- */
@@ -608,7 +716,17 @@ module.exports = function registerSacRoutes(deps) {
       const r = await pool.query(
         'SELECT doc_type, doc_no, status, member_snapshot, created_at FROM nsf_sac_documents WHERE verify_token=$1 LIMIT 1', [token.toLowerCase()]);
       res.set('Cache-Control', 'no-store');
-      if (!r.rows.length) return res.json({ valid: false, message: 'Document not found.' });
+      if (!r.rows.length) {
+        const fr = await pool.query('SELECT doc_type, doc_no, status, snapshot, created_at FROM nsf_sac_free_docs WHERE verify_token=$1 LIMIT 1', [token.toLowerCase()]);
+        if (!fr.rows.length) return res.json({ valid: false, message: 'Document not found.' });
+        const f = fr.rows[0]; const fs_ = f.snapshot || {};
+        if (f.status !== 'issued') return res.json({ valid: false, message: 'This document has been revoked and is no longer valid.' });
+        return res.json({ valid: true, document: {
+          organization: ORG.name, type: (FREE_TYPES[f.doc_type] || {}).label || f.doc_type, docNo: f.doc_no,
+          name: fs_.name || '', designation: f.doc_type === 'internship' ? (fs_.domain || '') : (fs_.letterTitle || ''),
+          membership: f.doc_type === 'internship' ? (fs_.college || '') : '', issuedOn: toISODate(f.created_at)
+        } });
+      }
       const row = r.rows[0]; const s = row.member_snapshot || {};
       if (row.status !== 'issued') return res.json({ valid: false, message: 'This document has been revoked and is no longer valid.' });
       const out = {
