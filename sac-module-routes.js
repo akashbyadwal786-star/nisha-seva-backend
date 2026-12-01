@@ -20,7 +20,11 @@ const ORG = {
   regNo: 'RJ/2025/0878005',
   phone: '7568660017',
   email: 'Nishasevafoundation@gmail.com',
-  address: 'Plot No. 4-5, Vinayak Vihar Colony, Near Boys Hostel, Jamwaramgarh, Jaipur - 303109'
+  address: 'Plot No. 4-5, Vinayak Vihar Colony, Near Boys Hostel, Jamwaramgarh, Jaipur - 303109',
+  pan: 'AAKCN9842J',
+  urn80g: 'AAKCN9842JF20251', date80g: '19-11-2025',
+  urn12a: 'AAKCN9842JE20251', date12a: '19-11-2025',
+  ay: 'AY 2026-27 to AY 2028-29', apStatus: 'Provisional'
 };
 
 const DOC_TYPES = {
@@ -488,6 +492,14 @@ module.exports = function registerSacRoutes(deps) {
         workingArea: clean(f.workingArea, 80) || m.area,
         validity: clean(f.validity, 40) || m.validity
       };
+
+      if (type === 'receipt') {
+        const pan = clean(f.pan, 10).toUpperCase();
+        snap.address = clean(f.address, 200);
+        snap.pan = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan) ? pan : '';
+        snap.purpose = clean(f.purpose, 120) || 'Membership fee';
+        snap.beneficiaries = clean(f.beneficiaries, 200);
+      }
 
       if (type === 'appointment') {
         snap.appointmentDate = toISODate(f.appointmentDate) || todayISO();
