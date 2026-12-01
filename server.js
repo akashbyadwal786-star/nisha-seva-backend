@@ -2500,6 +2500,7 @@ app.post(
       const updatedRow =
         updated.rows[0];
 
+      if (global.nsfGrowth) global.nsfGrowth.notifyApproval({ phone: data.phone || data.mobile || data.whatsapp, name: data.fullName || data.name || data.studentName, subject: 'Internship application', status: 'Approved' }).catch(() => {});
       res.json({
 
         ok: true,
@@ -3042,6 +3043,7 @@ app.post(
         updated.rows[0];
 
 
+      if (global.nsfGrowth) global.nsfGrowth.notifyApproval({ phone: data.phone || data.mobile || data.whatsapp, name: data.fullName || data.name, subject: 'Volunteer application', status: 'Approved' }).catch(() => {});
       res.json({
 
         ok: true,
@@ -4667,6 +4669,7 @@ async function finalizeDonation(orderId, paymentInfo={}){
   }
   const row=result.rows[0];
   await sendDonationSms(row);
+  if(global.nsfGrowth){ try{ await global.nsfGrowth.afterDonation(row); }catch(e){ console.error('GROWTH HOOK',e); } }
   const refreshed=await pool.query('SELECT * FROM donations WHERE order_id=$1',[orderId]);
   return refreshed.rows[0];
 }
@@ -4687,6 +4690,11 @@ app.post('/api/donations/create-order', publicFormLimiter, async(req,res)=>{
   const receiptNo='NSF-'+new Date().getFullYear()+'-'+crypto.randomBytes(4).toString('hex').toUpperCase();
   const customerId='donor_'+crypto.randomBytes(8).toString('hex');
   await pool.query('INSERT INTO donations(order_id,receipt_no,donor_name,donor_phone,donor_email,amount) VALUES($1,$2,$3,$4,$5,$6)',[orderId,receiptNo,name,phone,email||null,amount]);
+  try{
+   const panIn=String(req.body.pan||'').trim().toUpperCase(), addrIn=String(req.body.address||'').trim().slice(0,250);
+   const panOk=/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panIn)?panIn:null;
+   if(panOk||addrIn) await pool.query('UPDATE donations SET donor_pan=$2,donor_address=$3 WHERE order_id=$1',[orderId,panOk,addrIn||null]);
+  }catch(extraErr){ console.error('DONATION EXTRA FIELDS (non-fatal):',extraErr.message); }
   const created=await cashfreeRequest(`${CASHFREE_BASE}/orders`,{method:'POST',body:JSON.stringify({order_id:orderId,order_amount:amount,order_currency:'INR',customer_details:{customer_id:customerId,customer_name:name,customer_email:email||undefined,customer_phone:phone},order_meta:{return_url:`${DONATION_SITE_URL}/?order_id={order_id}#donate`,notify_url:`${PUBLIC_BASE_URL}/api/donations/webhook`},order_note:'Donation to Nisha Seva Foundation'})});
   res.json({ok:true,orderId,paymentSessionId:created.payment_session_id,mode:CASHFREE_MODE});
  }catch(e){
@@ -4744,6 +4752,7 @@ app.get('/api/donations/receipt/:orderId',async(req,res)=>{
   const result=await pool.query('SELECT * FROM donations WHERE order_id=$1 AND payment_status=\'PAID\' LIMIT 1',[orderId]);
   if(!result.rows.length)return res.status(404).send('Verified donation receipt not available yet.');
   const d=result.rows[0];
+  if(global.nsfGrowth){res.set('Cache-Control','no-store');return res.type('html').send(global.nsfGrowth.renderReceipt(d));}
   res.set('Cache-Control','no-store');res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Donation Receipt ${safeText(d.receipt_no)}</title><style>body{font-family:Arial,sans-serif;background:#eef4f0;padding:20px;color:#173a2d}.receipt{max-width:720px;margin:20px auto;background:white;border:2px solid #16835c;border-radius:18px;padding:34px;box-shadow:0 12px 35px #163a2d1a}.brand{text-align:center;color:#08764f}.rule{border:0;border-top:1px solid #d8e5dd;margin:24px 0}.row{display:flex;justify-content:space-between;gap:20px;padding:10px 0;border-bottom:1px solid #edf1ee}.label{color:#617168}.thanks{text-align:center;line-height:1.6;color:#365449}.actions{text-align:center;margin:18px}.actions button{padding:12px 20px;background:#08764f;color:#fff;border:0;border-radius:8px;font-weight:bold;cursor:pointer}@media print{body{background:white;padding:0}.receipt{box-shadow:none;margin:0 auto;border-radius:0}.actions{display:none}}</style></head><body><main class="receipt"><header class="brand"><h1>NISHA SEVA FOUNDATION</h1><h2>DONATION RECEIPT</h2><p>Thank you for supporting our community work</p></header><hr class="rule"><div class="row"><span class="label">Receipt Number</span><strong>${safeText(d.receipt_no)}</strong></div><div class="row"><span class="label">Donor Name</span><strong>${safeText(d.donor_name)}</strong></div><div class="row"><span class="label">Donation Amount</span><strong>₹${Number(d.amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong></div><div class="row"><span class="label">Payment Status</span><strong>SUCCESSFUL</strong></div><div class="row"><span class="label">Payment Date</span><strong>${safeText(new Date(d.payment_time||d.updated_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))}</strong></div><div class="row"><span class="label">Cashfree Order ID</span><strong>${safeText(d.order_id)}</strong></div><hr class="rule"><p class="thanks">We sincerely thank you for your generous contribution to Nisha Seva Foundation. Your support helps us continue our social service initiatives.<br><strong>With gratitude, Nisha Seva Foundation</strong></p><div class="actions"><button onclick="window.print()">Download / Print Receipt (Save as PDF)</button></div></main></body></html>`);
  }catch(e){console.error('DONATION RECEIPT ERROR:',e);res.status(500).send('Receipt could not be generated.');}
 });
@@ -4751,6 +4760,12 @@ app.get('/api/donations/receipt/:orderId',async(req,res)=>{
 app.get('/api/admin/donations',requireAdmin,async(req,res)=>{
  try{await donationsTableReady;const r=await pool.query('SELECT order_id,receipt_no,donor_name,donor_phone,donor_email,amount,currency,payment_status,payment_time,sms_status,sms_error,created_at FROM donations ORDER BY created_at DESC LIMIT 500');res.json({donations:r.rows});}
  catch(e){console.error('ADMIN DONATIONS ERROR:',e);res.status(500).json({error:'Could not load donation records.'});}
+});
+
+/* Monthly giving, transparency, donor dashboard, WhatsApp notices, premium 80G receipt, AKM-SM summary */
+require('./nsf-growth-routes')({
+  app, pool, requireAdmin, publicFormLimiter, cashfreeRequest, CASHFREE_BASE, CASHFREE_MODE,
+  PUBLIC_BASE_URL, DONATION_SITE_URL, donationsTableReady
 });
 
 /* =========================================================
