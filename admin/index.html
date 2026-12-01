@@ -583,6 +583,29 @@ header{background:linear-gradient(120deg,#07111e,#13253a)!important;border-botto
 .nsf-studio-tabs button{border-radius:12px}
 @media(max-width:700px){.nsf-doc-studio{padding:12px}.nsf-doc-actions button{flex:1 1 145px}.nsf-doc-preview{padding:6px}}
 </style>
+<style id="nsf-menu-groups">
+.tabs .nsf-mg{background:#0f1c2b;border:1px solid #223347;border-radius:14px;margin:0 0 8px;overflow:hidden}
+.tabs .nsf-mg.accent{border-color:#7a5a1d;background:linear-gradient(160deg,#241c0d,#101c2b)}
+.nsf-mg-h{display:flex;align-items:center;gap:10px;padding:11px 12px;cursor:pointer;color:#e9eef5;user-select:none}
+.nsf-mg-h:hover{background:#16283b}.nsf-mg-h:focus-visible{outline:2px solid #d8aa55;outline-offset:-2px}
+.nsf-mg-i{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:17px;background:linear-gradient(135deg,#d8aa55,#96703a);flex:0 0 34px}
+.accent .nsf-mg-i{background:linear-gradient(135deg,#f4d27a,#e08a1e)}
+.nsf-mg-t{display:flex;flex-direction:column;min-width:0;flex:1}.nsf-mg-t b{font-size:13.5px;color:#f6d58d;letter-spacing:.01em;line-height:1.25}.nsf-mg-t small{font-size:11px;color:#8fa2b7;line-height:1.3}
+.nsf-mg-c{transition:transform .2s;color:#8fa2b7;font-size:13px}.nsf-mg.open .nsf-mg-c{transform:rotate(180deg)}
+.nsf-mg-b{display:none;padding:2px 8px 8px;flex-direction:column;gap:4px}.nsf-mg.open .nsf-mg-b{display:flex}
+.tabs .nsf-mg-b button{width:100%;min-height:42px!important;position:relative}
+.nsf-bdg{background:#e5484d;color:#fff;font:700 11px/1 Arial,sans-serif;border-radius:999px;padding:4px 7px;min-width:20px;text-align:center;margin-left:auto;flex:0 0 auto}
+.tabs .nsf-mg-b button .nsf-bdg{position:absolute;right:8px;top:50%;transform:translateY(-50%)}
+.nsf-mg-h .nsf-bdg{margin-left:0}
+.nsf-akm-total{display:flex;align-items:baseline;gap:10px;margin:14px 0}.nsf-akm-total b{font-size:44px;color:#f1d18a;line-height:1}.nsf-akm-total span{color:#9baabd}
+.nsf-akm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.nsf-akm-card{display:flex!important;align-items:center;gap:12px;text-align:left;padding:14px!important;border-radius:14px!important;background:#172638!important;border:1px solid #2b4056!important;color:#e6edf5!important;cursor:pointer;width:100%}
+.nsf-akm-card.hot{border-color:#e5a73a!important;box-shadow:0 0 0 1px #e5a73a55,0 10px 24px #0004!important}
+.nsf-akm-ic{font-size:24px}.nsf-akm-tx{display:flex;flex-direction:column;flex:1;min-width:0}.nsf-akm-tx b{font-size:14px;color:#f1d18a!important}.nsf-akm-tx small{color:#8fa2b7;font-size:11.5px}
+.nsf-akm-n{font:800 26px Arial,sans-serif;color:#fff}.nsf-akm-card.hot .nsf-akm-n{color:#ffcf6b}
+.nsf-tp-row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;align-items:center}.nsf-tp-row input{flex:1 1 160px;min-width:0}.nsf-tp-up{padding:9px 12px;border-radius:9px;cursor:pointer;font-size:13px}
+@media(max-width:900px){.tabs .nsf-mg{grid-column:1/-1;margin:0}.nsf-mg-b{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.nsf-mg.open .nsf-mg-b{display:grid}}
+</style>
 </head>
 
 <body>
@@ -618,6 +641,13 @@ let internshipProjectSubmissionsCache = [];
    TABS
    ========================================================= */
 
+/* NSF Committee posts (from the committee list) - used in every designation dropdown */
+const NSF_POSTS = [
+  "संरक्षक / Patron","सह संरक्षक / Co-Patron","वरिष्ठ उपाध्यक्ष / Senior Vice President","अध्यक्ष / President",
+  "उपाध्यक्ष / Vice President","कोषाध्यक्ष / Treasurer","समन्वय मंत्री / Coordination Minister","सचिव / Secretary",
+  "महासचिव / General Secretary","संगठन मंत्री (शिक्षा) / Organisation Secretary (Education)","सदस्य (स्वास्थ्य) / Member (Health)"
+];
+const NSF_POSTS_EXTRA = ["संयुक्त सचिव / Joint Secretary","कार्यकारी सदस्य / Executive Member","स्वयंसेवक / Volunteer","अन्य / Other"];
 const tabs = [
   ["secretaryPanel","Secretary Panel"],
   ["secretariatInbox","Secretary Reports / Inbox"],
@@ -655,7 +685,10 @@ const tabs = [
   ["financeAccounts","Bank & Cash Accounts"],
   ["financeReconcile","Bank Reconciliation"],
   ["financeReports","Financial Reports"],
-  ["financeAudit","Finance Audit Trail"]
+  ["financeAudit","Finance Audit Trail"],
+  ["akmsm","AKM-SM Overview"],
+  ["transparency","Transparency Page"],
+  ["donationPledges","Monthly Donors"]
 ];
 const tabIcons={programs:"▦",events:"▣",gallery:"▧",documents:"▤",donors:"♡",volunteers:"♟",internships:"🎓",projectSubmissions:"▣",members:"♧",contactMessages:"✉",newsletter:"✉",internshipDocuments:"📎",studentPortal:"🔳",aksa:"✨",communityRequests:"🤝",jansamadhan:"🧭"};
 
@@ -962,7 +995,7 @@ const secretaryFormSchemas = {
     fields:[
       ["requestType","Request Type","select",["Add New Office Bearer","Update Details","Change Designation","Remove Office Bearer"]],
       ["personName","Full Name","text",null,true],
-      ["designation","Designation","select",["President","Vice President","Secretary","Joint Secretary","Treasurer","Executive Member","Other"]],
+      ["designation","Designation / पद","select",[...NSF_POSTS,...NSF_POSTS_EXTRA]],
       ["mobile","Mobile Number","tel"],["email","Email Address","email"],
       ["termStart","Term Start Date","date"],["termEnd","Term End Date","date"],
       ["reason","Reason / Resolution Reference","textarea",null,true]
@@ -1000,7 +1033,7 @@ let sacLoading=null;
 function sacLoadScript(){
   if(window.NSF_SAC)return Promise.resolve();
   if(sacLoading)return sacLoading;
-  const urls=["/admin/sac/sac-module.js?v=6",API+"/admin/sac/sac-module.js?v=6"];
+  const urls=["/admin/sac/sac-module.js?v=7",API+"/admin/sac/sac-module.js?v=7"];
   function tryLoad(i){
     return new Promise(function(res,rej){
       if(i>=urls.length){rej(new Error("AK-SAC module file could not be loaded. Check that admin/sac/sac-module.js is uploaded on the server (tried: "+urls.join(" , ")+")."));return}
@@ -1113,7 +1146,7 @@ function secretaryRenderDocumentStudio(key){
  <label class="secretary-field">Theme<select id="nsfDocTheme">${Object.keys(secretaryDocThemes).map(v=>`<option>${v}</option>`).join('')}</select></label></div>
  <div class="nsf-doc-toolbar"><label class="secretary-field">Member record<select id="nsfDocMember"><option value="">Load member records…</option></select></label><button class="muted" onclick="secretaryDocLoadMembers()">↻ Load Members</button></div>
  <div class="nsf-doc-toolbar"><label class="secretary-field">Name<input id="nsfDocName" placeholder="Member name"></label><label class="secretary-field">Member ID<input id="nsfDocId" placeholder="Member ID"></label></div>
- <div class="nsf-doc-toolbar"><label class="secretary-field">Designation / Membership<input id="nsfDocRole" placeholder="Designation or membership plan"></label><label class="secretary-field">Validity<input id="nsfDocValidity" placeholder="Validity / issue date"></label></div>
+ <div class="nsf-doc-toolbar"><label class="secretary-field">Designation / Membership<input id="nsfDocRole" list="nsfPostList" placeholder="Designation or membership plan"><datalist id="nsfPostList">${[...NSF_POSTS,...NSF_POSTS_EXTRA].map(x=>`<option value="${x}">`).join("")}</datalist></label><label class="secretary-field">Validity<input id="nsfDocValidity" placeholder="Validity / issue date"></label></div>
  <div class="nsf-doc-toolbar"><label class="secretary-field">Mobile<input id="nsfDocMobile"></label><label class="secretary-field">Email<input id="nsfDocEmail"></label></div>
  <div class="nsf-doc-toolbar"><label class="secretary-field">Amount / Payment Mode (Receipt only)<input id="nsfDocAmount" placeholder="Amount and payment mode"></label><label class="secretary-field">Letter subject / extra details<input id="nsfDocExtra" placeholder="Optional details"></label></div>
  <label class="secretary-field">Photo URL<input id="nsfDocPhoto" placeholder="Optional photo URL"></label><label class="secretary-field">Upload photo<input id="nsfDocPhotoFile" type="file" accept="image/*"></label>
@@ -1499,6 +1532,117 @@ async function renderJanSamadhanAdmin(){
 function jsFilterCases(){const q=(document.getElementById('jsFilter')?.value||'').toLowerCase();document.querySelectorAll('#jsCases .js-case').forEach(x=>x.style.display=x.dataset.search.includes(q)?'block':'none');}
 async function jsUpdateCase(id){try{const status=document.getElementById('js-status-'+id).value,note=document.getElementById('js-note-'+id).value;await api('/api/admin/jansamadhan/'+id+'/status',{method:'POST',body:JSON.stringify({status,note})});alert('Status updated');await renderJanSamadhanAdmin();}catch(e){alert('Update failed: '+e.message)}}
 async function jsShowTimeline(id){const box=document.getElementById('js-timeline-'+id);try{const d=await api('/api/admin/jansamadhan/'+id+'/timeline');box.innerHTML=(d.timeline||[]).map(t=>`<div class="js-detail"><b>${esc(t.status)}</b> · ${esc(new Date(t.created_at).toLocaleString())}<br>${esc(t.note||'')}</div>`).join('')||'No timeline entries';}catch(e){box.innerHTML='<div class="err">'+esc(e.message)+'</div>'}}
+/* =========================================================
+   GROUPED MENU (dropdown sections) + AKM-SM PANEL + new tabs
+   ========================================================= */
+const NSF_MENU_GROUPS=[
+ {id:'home',ic:'🏠',hi:'मुख्य',en:'Home',items:['dashboard','siteSettings']},
+ {id:'akmsm',ic:'✅',hi:'AKM-SM PANEL',en:'Approvals & Requests',accent:1,items:['akmsm','volunteers','internships','members','projectSubmissions','financeApprovals','communityRequests','jansamadhan']},
+ {id:'giving',ic:'💰',hi:'दान और फाइनेंस',en:'Donations & Finance',items:['donors','donationPledges','financeDashboard','financeDonations','financeIncome','financeExpenses','financeLedger','financeAccounts','financeReconcile','financeReports','financeAudit']},
+ {id:'site',ic:'🌐',hi:'वेबसाइट सामग्री',en:'Website Content',items:['programs','events','gallery','documents','transparency','impactStories','impactLocations','communityEvents','knowledgeLibrary','newsletter']},
+ {id:'people',ic:'🤝',hi:'लोग और संदेश',en:'People & Messages',items:['contactMessages','missions','certificates']},
+ {id:'edu',ic:'🎓',hi:'शिक्षा और इंटर्नशिप',en:'Education & Internship',items:['internshipDocuments','studentPortal','aksa','studentImpactSuite']},
+ {id:'sec',ic:'📋',hi:'सचिवालय',en:'Secretariat',items:['secretaryPanel','secretariatInbox']}
+];
+const NSF_TAB_ICONS={siteSettings:"⚙",dashboard:"▣",programs:"▦",events:"📅",gallery:"▧",documents:"▤",donors:"♡",volunteers:"♟",internships:"🎓",internshipDocuments:"📄",studentPortal:"🔳",aksa:"✨",projectSubmissions:"▱",members:"♟",contactMessages:"☏",communityRequests:"🤝",jansamadhan:"🧭",newsletter:"✉",impactLocations:"🗺️",missions:"🎯",certificates:"🏅",impactStories:"✨",communityEvents:"🗓",knowledgeLibrary:"📚",studentImpactSuite:"📈",secretaryPanel:"📋",secretariatInbox:"📥",financeDashboard:"📊",financeDonations:"💚",financeIncome:"↗",financeExpenses:"↘",financeApprovals:"✓",financeLedger:"📒",financeAccounts:"🏦",financeReconcile:"⇄",financeReports:"📈",financeAudit:"🔎",akmsm:"✅",transparency:"🔍",donationPledges:"🔁"};
+function nsfTabBtn(tab){
+  return `<button data-section="${tab[0]}" data-icon="${NSF_TAB_ICONS[tab[0]]||"◆"}" class="${tab[0]===current?"active":""}" onclick="current='${tab[0]}';render()"><span class="menu-label">${tab[1]}</span><span class="nsf-bdg" data-bdg="${tab[0]}" hidden></span></button>`;
+}
+function nsfMenuOpenList(){try{const j=JSON.parse(localStorage.getItem('nsf_menu_open')||'null');return Array.isArray(j)?j:null}catch(e){return null}}
+function nsfRenderMenu(visible){
+  const by={};visible.forEach(t=>{by[t[0]]=t});const used=new Set(),open=nsfMenuOpenList();
+  const groups=NSF_MENU_GROUPS.map(g=>({...g,tabs:g.items.filter(k=>by[k]).map(k=>{used.add(k);return by[k]})}));
+  const rest=visible.filter(t=>!used.has(t[0]));if(rest.length)groups.push({id:'more',ic:'➕',hi:'अन्य',en:'More',tabs:rest});
+  return groups.filter(g=>g.tabs.length).map(g=>{
+    const has=g.tabs.some(t=>t[0]===current),isOpen=has||(open?open.includes(g.id):(g.id==='akmsm'||g.id==='home'));
+    return `<div class="nsf-mg${isOpen?" open":""}${g.accent?" accent":""}" data-g="${g.id}"><div class="nsf-mg-h" role="button" tabindex="0" aria-expanded="${isOpen}" onclick="nsfToggleGroup('${g.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();nsfToggleGroup('${g.id}')}"><span class="nsf-mg-i">${g.ic}</span><span class="nsf-mg-t"><b>${g.hi}</b><small>${g.en}</small></span><span class="nsf-bdg" data-bdg-g="${g.id}" hidden></span><span class="nsf-mg-c">▾</span></div><div class="nsf-mg-b">${g.tabs.map(nsfTabBtn).join("")}</div></div>`;
+  }).join("");
+}
+function nsfToggleGroup(id){
+  const el=document.querySelector('.nsf-mg[data-g="'+id+'"]');if(!el)return;el.classList.toggle('open');
+  el.querySelector('.nsf-mg-h').setAttribute('aria-expanded',el.classList.contains('open'));
+  try{localStorage.setItem('nsf_menu_open',JSON.stringify([...document.querySelectorAll('.nsf-mg.open')].map(x=>x.dataset.g)))}catch(e){}
+}
+let nsfAkmCache=null;
+async function nsfLoadBadges(force){
+  if(currentRole!=='admin')return;
+  try{
+    if(force||!nsfAkmCache||Date.now()-nsfAkmCache.t>60000){const r=await api('/api/akmsm/summary');nsfAkmCache={t:Date.now(),d:r}}
+    const it=nsfAkmCache.d.items||{};
+    document.querySelectorAll('[data-bdg]').forEach(b=>{const v=it[b.dataset.bdg];if(v>0){b.textContent=v>99?'99+':v;b.hidden=false}else b.hidden=true});
+    document.querySelectorAll('[data-bdg-g]').forEach(b=>{const g=NSF_MENU_GROUPS.find(x=>x.id===b.dataset.bdgG);if(!g)return;const s=g.items.reduce((a,k)=>a+(it[k]||0),0);if(s>0){b.textContent=s>99?'99+':s;b.hidden=false}else b.hidden=true});
+  }catch(e){/* badges are optional */}
+}
+async function renderAkmsm(){
+  const c=document.getElementById('content');
+  c.innerHTML='<div class="small">Loading…</div>';
+  let s={items:{},total:0},wa={};
+  try{[s,wa]=await Promise.all([api('/api/akmsm/summary'),api('/api/admin/whatsapp-status').catch(()=>({}))]);nsfAkmCache={t:Date.now(),d:s}}catch(e){c.innerHTML='<div class="err">'+esc(e.message||e)+'</div>';return}
+  const cards=[
+   ['volunteers','♟','नए स्वयंसेवक अप्रूवल','Volunteer applications'],
+   ['internships','🎓','इंटर्नशिप आवेदन और बदलाव','Internship applications & edits'],
+   ['members','🪪','सदस्यता अनुरोध','Membership requests'],
+   ['projectSubmissions','▱','छात्र प्रोजेक्ट रिव्यू','Student project review'],
+   ['financeApprovals','✓','खर्च अप्रूवल','Expense approvals'],
+   ['communityRequests','🤝','मदद के अनुरोध','Community help desk'],
+   ['jansamadhan','🧭','जनसमाधान केस','JanSamadhan cases'],
+   ['donationPledges','🔁','मासिक दानदाता - देय','Monthly donors due']
+  ];
+  const it=s.items||{};
+  c.innerHTML=`<div class="row"><div><h2>✅ AKM-SM PANEL</h2><div class="small">जहाँ भी आपके अप्रूवल का इंतज़ार है, वह सब यहाँ एक जगह · Everything waiting for your approval</div></div><button class="muted" onclick="nsfLoadBadges(true);renderAkmsm()">↻ Refresh</button></div>
+  <div class="nsf-akm-total"><b>${s.total||0}</b><span>कुल लंबित / pending items</span></div>
+  <div class="nsf-akm-grid">${cards.map(([k,ic,hi,en])=>{const n=it[k];return `<button class="nsf-akm-card${n>0?' hot':''}" onclick="current='${k}';render()"><span class="nsf-akm-ic">${ic}</span><span class="nsf-akm-tx"><b>${hi}</b><small>${en}</small></span><span class="nsf-akm-n">${n==null?'–':n}</span></button>`}).join('')}</div>
+  <div class="item" style="margin-top:16px"><b>WhatsApp सूचना</b><div class="small" style="margin-top:6px">${wa.configured?`जुड़ा हुआ है · दान: ${wa.donation?'✅':'⚠️ template नहीं'} · मासिक रिमाइंडर: ${wa.pledge?'✅':'⚠️ template नहीं'} · अप्रूवल संदेश: ${wa.approval?'✅':'⚠️ template नहीं'}`:'अभी जुड़ा नहीं है। Hostinger में WHATSAPP_TOKEN, WHATSAPP_PHONE_ID और template नाम डालने पर दान की रसीद, मासिक रिमाइंडर और अप्रूवल के संदेश अपने-आप जाएँगे।'}</div></div>`;
+}
+async function renderTransparencyAdmin(){
+  const c=document.getElementById('content');c.innerHTML='<div class="small">Loading…</div>';
+  let d;try{d=await api('/api/admin/transparency')}catch(e){c.innerHTML='<div class="err">'+esc(e.message||e)+'</div>';return}
+  const t=d.content||{};window.nsfTP={intro:t.intro||'',beneficiaries:t.beneficiaries||'',documents:[...(t.documents||[])],fundUse:[...(t.fundUse||[])],impact:[...(t.impact||[])]};
+  nsfTpDraw(d.registration);
+}
+function nsfTpDraw(reg){
+  reg=reg||window.nsfTpReg;window.nsfTpReg=reg;const p=window.nsfTP,c=document.getElementById('content');
+  const sum=p.fundUse.reduce((a,x)=>a+(Number(x.pct)||0),0);
+  c.innerHTML=`<div class="row"><div><h2>🔍 Transparency Page · पारदर्शिता</h2><div class="small">साइट के "Transparency" हिस्से में यही दिखता है। 12A/80G का विवरण अपने-आप आता है।</div></div><button class="primary" onclick="nsfTpSave()">💾 Save</button></div>
+  <div class="item"><b>पंजीकरण (स्वचालित) · Registration</b><div class="small" style="margin-top:6px">PAN ${esc(reg.pan)} · CIN ${esc(reg.cin)}<br>12A URN ${esc(reg.reg12a.urn)} (${esc(reg.reg12a.status)}, ${esc(reg.reg12a.date)}, ${esc(reg.reg12a.ay)})<br>80G URN ${esc(reg.reg80g.urn)} (${esc(reg.reg80g.status)}, ${esc(reg.reg80g.date)}, ${esc(reg.reg80g.ay)})</div></div>
+  <div class="item"><label class="small">परिचय · Intro</label><textarea id="tpIntro" rows="2" style="width:100%">${esc(p.intro)}</textarea><label class="small">लाभार्थी · Beneficiaries (रसीद और साइट पर)</label><textarea id="tpBen" rows="2" style="width:100%">${esc(p.beneficiaries)}</textarea></div>
+  <div class="item"><div class="row"><b>📄 दस्तावेज़ (Annual / Audit रिपोर्ट आदि)</b><button class="muted" onclick="nsfTpAdd('documents')">+ Add</button></div>
+   ${p.documents.map((x,i)=>`<div class="nsf-tp-row"><input data-k="documents" data-i="${i}" data-f="title" placeholder="Title" value="${esc(x.title)}"><input data-k="documents" data-i="${i}" data-f="year" placeholder="Year" value="${esc(x.year)}" style="max-width:110px"><input data-k="documents" data-i="${i}" data-f="url" placeholder="https://… (PDF link)" value="${esc(x.url)}"><label class="muted nsf-tp-up">⬆ PDF<input type="file" accept="application/pdf" hidden onchange="nsfTpUpload(this,${i})"></label><button class="muted" onclick="nsfTpDel('documents',${i})">✕</button></div>`).join('')||'<div class="small">अभी कोई दस्तावेज़ नहीं। PDF अपलोड करें या लिंक डालें।</div>'}</div>
+  <div class="item"><div class="row"><b>💰 पैसा कहाँ जाता है (%)</b><span class="small">कुल: <b style="color:${Math.round(sum)===100?'#6fd39a':'#ffb84d'}">${sum}%</b> ${Math.round(sum)===100?'':'(100 होना चाहिए)'}</span><button class="muted" onclick="nsfTpAdd('fundUse')">+ Add</button></div>
+   ${p.fundUse.map((x,i)=>`<div class="nsf-tp-row"><input data-k="fundUse" data-i="${i}" data-f="label" placeholder="Label" value="${esc(x.label)}"><input type="number" min="0" max="100" data-k="fundUse" data-i="${i}" data-f="pct" value="${esc(x.pct)}" style="max-width:100px"><button class="muted" onclick="nsfTpDel('fundUse',${i})">✕</button></div>`).join('')}</div>
+  <div class="item"><div class="row"><b>📈 प्रभाव के आँकड़े · Impact numbers</b><button class="muted" onclick="nsfTpAdd('impact')">+ Add</button></div>
+   ${p.impact.map((x,i)=>`<div class="nsf-tp-row"><input data-k="impact" data-i="${i}" data-f="label" placeholder="Label" value="${esc(x.label)}"><input data-k="impact" data-i="${i}" data-f="value" placeholder="e.g. 250" value="${esc(x.value)}" style="max-width:130px"><button class="muted" onclick="nsfTpDel('impact',${i})">✕</button></div>`).join('')}</div><div id="tpMsg" class="small"></div>`;
+  c.oninput=function(ev){const e=ev.target;if(!e.dataset||!e.dataset.k)return;window.nsfTP[e.dataset.k][+e.dataset.i][e.dataset.f]=e.type==='number'?Number(e.value):e.value};
+}
+function nsfTpSync(){const g=id=>document.getElementById(id);if(g('tpIntro')){nsfTP.intro=g('tpIntro').value;nsfTP.beneficiaries=g('tpBen').value}}
+function nsfTpAdd(k){nsfTpSync();nsfTP[k].push(k==='documents'?{title:'',url:'',year:''}:k==='fundUse'?{label:'',pct:0}:{label:'',value:''});nsfTpDraw()}
+function nsfTpDel(k,i){nsfTpSync();nsfTP[k].splice(i,1);nsfTpDraw()}
+async function nsfTpUpload(inp,i){
+  const f=inp.files&&inp.files[0];if(!f)return;const m=document.getElementById('tpMsg');m.textContent='Uploading…';
+  try{const fd=new FormData();fd.append('file',f);const r=await api('/api/upload-document',{method:'POST',body:fd});nsfTpSync();nsfTP.documents[i].url=r.url;if(!nsfTP.documents[i].title)nsfTP.documents[i].title=f.name.replace(/\.pdf$/i,'');nsfTpDraw()}
+  catch(e){m.textContent='Upload failed: '+(e.message||e)}
+}
+async function nsfTpSave(){
+  nsfTpSync();const m=document.getElementById('tpMsg');m.textContent='Saving…';
+  try{const r=await api('/api/admin/transparency',{method:'PUT',body:JSON.stringify(nsfTP)});window.nsfTP={...r.content};m.textContent='✅ Saved. साइट पर 2 मिनट में दिखेगा।'}
+  catch(e){m.textContent='❌ '+(e.message||e)}
+}
+async function renderPledgesAdmin(){
+  const c=document.getElementById('content');c.innerHTML='<div class="small">Loading…</div>';
+  let d;try{d=await api('/api/admin/pledges')}catch(e){c.innerHTML='<div class="err">'+esc(e.message||e)+'</div>';return}
+  const list=d.pledges||[],active=list.filter(x=>x.status==='ACTIVE'),mrr=active.reduce((a,x)=>a+x.amount,0),due=list.filter(x=>x.due);
+  window.nsfPledgeList=list;
+  c.innerHTML=`<div class="row"><div><h2>🔁 Monthly Donors · आवर्ती दान</h2><div class="small">हर महीने भुगतान-लिंक WhatsApp से जाता है। ऑटो-डेबिट नहीं, दानदाता एक टैप में भुगतान करता है।</div></div><button class="primary" onclick="nsfRunCycle()">📣 अभी रिमाइंडर भेजें</button></div>
+  <div class="nsf-akm-grid" style="margin:12px 0"><div class="nsf-akm-card"><span class="nsf-akm-tx"><b>सक्रिय दानदाता</b><small>Active</small></span><span class="nsf-akm-n">${active.length}</span></div><div class="nsf-akm-card"><span class="nsf-akm-tx"><b>हर महीने की राशि</b><small>Monthly total</small></span><span class="nsf-akm-n">₹${mrr.toLocaleString('en-IN')}</span></div><div class="nsf-akm-card${due.length?' hot':''}"><span class="nsf-akm-tx"><b>अभी देय</b><small>Due now</small></span><span class="nsf-akm-n">${due.length}</span></div></div>
+  <div class="small">${d.whatsapp?'✅ WhatsApp रिमाइंडर चालू':'⚠️ WhatsApp template नहीं जुड़ा: "WhatsApp भेजें" बटन से खुद संदेश भेज सकते हैं।'}</div><div id="plMsg" class="small"></div>
+  ${list.map((x,i)=>`<div class="item"><div class="row"><div><b>${esc(x.name)}</b> · ₹${x.amount.toLocaleString('en-IN')}/माह <span class="status ${x.status==='ACTIVE'?'active':x.status==='PAUSED'?'pending':'rejected'}">${x.status}</span>${x.due?' <span class="status pending">DUE</span>':''}<div class="small">📞 ${esc(x.phone)} · हर महीने ${x.day} तारीख · अगली: ${esc(x.nextDue)} · भुगतान: ${x.cyclesPaid} · रिमाइंडर: ${x.reminderCount} (${esc(x.reminderStatus)})</div></div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="success" onclick="nsfPledgeWa(${i})">💬 WhatsApp भेजें</button><button class="muted" onclick="nsfPledgeCopy(${i})">🔗 Link</button>${x.status==='ACTIVE'?`<button class="muted" onclick="nsfPledgeSet(${x.id},'PAUSED')">⏸</button>`:x.status==='PAUSED'?`<button class="muted" onclick="nsfPledgeSet(${x.id},'ACTIVE')">▶</button>`:''}${x.status!=='CANCELLED'?`<button class="warning" onclick="nsfPledgeSet(${x.id},'CANCELLED')">✕</button>`:''}</div></div></div>`).join('')||'<div class="item">अभी कोई मासिक दानदाता नहीं।</div>'}`;
+}
+function nsfPledgeWa(i){const x=nsfPledgeList[i];const msg=`नमस्ते ${x.name} जी 🙏\nनिशा सेवा फाउंडेशन के लिए आपका मासिक सहयोग ₹${x.amount} देय है।\nएक टैप में भुगतान करें: ${x.payUrl}\nआपका हर रुपया 80G रसीद के साथ।`;window.open('https://wa.me/91'+String(x.phone).replace(/\D/g,'').slice(-10)+'?text='+encodeURIComponent(msg),'_blank')}
+async function nsfPledgeCopy(i){const x=nsfPledgeList[i];try{await navigator.clipboard.writeText(x.payUrl);document.getElementById('plMsg').textContent='Link copy हो गया'}catch(e){prompt('Copy this link',x.payUrl)}}
+async function nsfPledgeSet(id,st){try{await api('/api/admin/pledges/'+id,{method:'PUT',body:JSON.stringify({status:st})});renderPledgesAdmin()}catch(e){document.getElementById('plMsg').textContent=e.message||e}}
+async function nsfRunCycle(){try{const r=await api('/api/admin/pledges/run-cycle',{method:'POST',body:'{}'});await renderPledgesAdmin();document.getElementById('plMsg').textContent=`देय ${r.due} · भेजे ${r.sent} · छोड़े ${r.skipped}`}catch(e){document.getElementById('plMsg').textContent=e.message||e}}
+
 async function render(){
 
   if(!token){
@@ -1538,18 +1682,7 @@ async function render(){
 
       <div class="tabs">
 
-        ${visibleTabs.map(tab => `
-
-          <button
-            data-section="${tab[0]}"
-            data-icon="${({siteSettings:"⚙",dashboard:"▣",programs:"▦",events:"▣",gallery:"▧",documents:"▤",donors:"♡",volunteers:"♟",internships:"🎓",projectSubmissions:"▱",members:"♟",contactMessages:"☏",newsletter:"✉",impactLocations:"🗺️",missions:"🎯",certificates:"🏅",impactStories:"✨",communityEvents:"📅",knowledgeLibrary:"📚",financeDashboard:"📊",financeDonations:"💚",financeIncome:"↗",financeExpenses:"↘",financeApprovals:"✓",financeLedger:"📒",financeAccounts:"🏦",financeReconcile:"⇄",financeReports:"📈",financeAudit:"🔎"})[tab[0]] || "◆"}"
-            class="${tab[0] === current ? "active" : ""}"
-            onclick="current='${tab[0]}';render()"
-          >
-            <span class="menu-label">${tab[1]}</span>
-          </button>
-
-        `).join("")}
+        ${nsfRenderMenu(visibleTabs)}
 
       </div>
 
@@ -1565,6 +1698,7 @@ async function render(){
   `;
 
 
+  nsfLoadBadges();
   if(current === "siteSettings"){
     renderSiteSettings();
     return;
@@ -1584,8 +1718,12 @@ async function render(){
 
   if(current === "dashboard"){
     renderDashboard();
+    nsfLoadBadges();
     return;
   }
+  if(current === "akmsm"){ await renderAkmsm(); return; }
+  if(current === "transparency"){ await renderTransparencyAdmin(); nsfLoadBadges(); return; }
+  if(current === "donationPledges"){ await renderPledgesAdmin(); nsfLoadBadges(); return; }
   if(current.startsWith("finance")){
     await renderFinanceModule(current);
     return;
