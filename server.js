@@ -4713,8 +4713,9 @@ app.post('/api/donations/webhook',async(req,res)=>{
   const a=Buffer.from(String(signature)),b=Buffer.from(expected);
   if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).send('Invalid webhook signature');
   const body=req.body||{}, type=body.type||'', orderId=body.data?.order?.order_id, payment=body.data?.payment||{};
-  if(orderId && (type==='PAYMENT_SUCCESS_WEBHOOK'||payment.payment_status==='SUCCESS')) await finalizeDonation(orderId,payment);
-  if(orderId && (type==='PAYMENT_FAILED_WEBHOOK'||payment.payment_status==='FAILED')) await pool.query("UPDATE donations SET payment_status='FAILED',updated_at=NOW() WHERE order_id=$1 AND payment_status='PENDING'",[orderId]);
+  const isEventOrder = typeof orderId === 'string' && orderId.startsWith('NSFEVT_');
+  if(orderId && (type==='PAYMENT_SUCCESS_WEBHOOK'||payment.payment_status==='SUCCESS')) { if(isEventOrder) await finalizeEventReg(orderId,payment); else await finalizeDonation(orderId,payment); }
+  if(orderId && (type==='PAYMENT_FAILED_WEBHOOK'||payment.payment_status==='FAILED')) { if(isEventOrder) await pool.query("UPDATE event_registrations SET payment_status='FAILED',updated_at=NOW() WHERE order_id=$1 AND payment_status='PENDING'",[orderId]); else await pool.query("UPDATE donations SET payment_status='FAILED',updated_at=NOW() WHERE order_id=$1 AND payment_status='PENDING'",[orderId]); }
   return res.status(200).send('OK');
  }catch(e){console.error('DONATION WEBHOOK ERROR:',e);return res.status(500).send('Webhook processing failed');}
 });
@@ -4734,6 +4735,241 @@ app.get('/api/donations/receipt/:orderId',async(req,res)=>{
 app.get('/api/admin/donations',requireAdmin,async(req,res)=>{
  try{await donationsTableReady;const r=await pool.query('SELECT order_id,receipt_no,donor_name,donor_phone,donor_email,amount,currency,payment_status,payment_time,sms_status,sms_error,created_at FROM donations ORDER BY created_at DESC LIMIT 500');res.json({donations:r.rows});}
  catch(e){console.error('ADMIN DONATIONS ERROR:',e);res.status(500).json({error:'Could not load donation records.'});}
+});
+
+/* =========================================================
+   EVENT REGISTRATION + PAYMENT (Cashfree) + WHATSAPP CONFIRMATION
+   Event fields used (from the Events collection): id, title, date (YYYY-MM-DD), time,
+   location, image, fee (rupees per person; empty/0 = free), capacity (optional),
+   registrationOpen (optional; false/no closes registration).
+   WhatsApp: set WHATSAPP_TOKEN, WHATSAPP_PHONE_ID and WHATSAPP_EVENT_TEMPLATE in Hostinger.
+   ========================================================= */
+const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN || '';
+const WHATSAPP_PHONE_ID = process.env.WHATSAPP_PHONE_ID || '';
+const WHATSAPP_EVENT_TEMPLATE = process.env.WHATSAPP_EVENT_TEMPLATE || '';
+const WHATSAPP_TEMPLATE_LANG = process.env.WHATSAPP_TEMPLATE_LANG || 'en';
+
+const eventRegTableReady = initializeTable(`CREATE TABLE IF NOT EXISTS event_registrations (
+ id BIGSERIAL PRIMARY KEY, reg_no VARCHAR(40) UNIQUE NOT NULL, order_id VARCHAR(80) UNIQUE,
+ event_id VARCHAR(40), event_title VARCHAR(200) NOT NULL, event_date VARCHAR(40), event_time VARCHAR(40), event_place VARCHAR(200),
+ name VARCHAR(120) NOT NULL, phone VARCHAR(20) NOT NULL, email VARCHAR(180), city VARCHAR(100), attendees INT NOT NULL DEFAULT 1,
+ amount NUMERIC(12,2) NOT NULL DEFAULT 0, payment_status VARCHAR(20) NOT NULL DEFAULT 'FREE', cf_payment_id VARCHAR(100), payment_time TIMESTAMPTZ,
+ wa_status VARCHAR(30) NOT NULL DEFAULT 'NOT_SENT', wa_error TEXT,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)`, 'EVENT REGISTRATIONS');
+
+function eventFeeOf(ev) {
+  const raw = ev && (ev.fee ?? ev.price ?? ev.registrationFee ?? ev.amount);
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const n = Number(String(raw).replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+}
+function eventRegClosedReason(ev) {
+  if (!ev) return '';
+  const flag = String(ev.registrationOpen ?? '').trim().toLowerCase();
+  if (['false', 'no', 'closed', '0'].includes(flag)) return 'इस event की registration बंद है।';
+  const d = String(ev.date || ev.eventDate || '').slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+    const todayIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    if (d < todayIST) return 'यह event हो चुका है, registration बंद है।';
+  }
+  return '';
+}
+function eventReceiptUrl(regNo) { return `${PUBLIC_BASE_URL}/api/event-registrations/receipt/${encodeURIComponent(regNo)}`; }
+function eventRegPublic(row) {
+  return {
+    regNo: row.reg_no, status: row.payment_status, eventTitle: row.event_title, eventDate: row.event_date,
+    name: row.name, attendees: row.attendees, amount: Number(row.amount),
+    receiptUrl: ['PAID', 'FREE'].includes(row.payment_status) ? eventReceiptUrl(row.reg_no) : null,
+    whatsapp: Boolean(WHATSAPP_TOKEN && WHATSAPP_PHONE_ID && WHATSAPP_EVENT_TEMPLATE)
+  };
+}
+async function sendEventWhatsApp(row) {
+  try {
+    if (!WHATSAPP_TOKEN || !WHATSAPP_PHONE_ID || !WHATSAPP_EVENT_TEMPLATE) {
+      await pool.query("UPDATE event_registrations SET wa_status='NOT_CONFIGURED',wa_error='WhatsApp API credentials/template not configured',updated_at=NOW() WHERE reg_no=$1", [row.reg_no]);
+      return;
+    }
+    const payload = {
+      messaging_product: 'whatsapp', to: '91' + String(row.phone).replace(/\D/g, '').slice(-10), type: 'template',
+      template: {
+        name: WHATSAPP_EVENT_TEMPLATE, language: { code: WHATSAPP_TEMPLATE_LANG },
+        components: [{ type: 'body', parameters: [row.name, row.event_title, row.reg_no, eventReceiptUrl(row.reg_no)].map(t => ({ type: 'text', text: String(t).replace(/[\r\n\t]+/g, ' ').slice(0, 200) })) }]
+      }
+    };
+    const resp = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(WHATSAPP_PHONE_ID)}/messages`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + WHATSAPP_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data?.error?.message || JSON.stringify(data));
+    await pool.query("UPDATE event_registrations SET wa_status='SENT_REQUESTED',wa_error=NULL,updated_at=NOW() WHERE reg_no=$1", [row.reg_no]);
+  } catch (e) {
+    console.error('EVENT WHATSAPP ERROR', e);
+    try { await pool.query("UPDATE event_registrations SET wa_status='FAILED',wa_error=$2,updated_at=NOW() WHERE reg_no=$1", [row.reg_no, String(e.message || e).slice(0, 1000)]); } catch (_) {}
+  }
+}
+async function finalizeEventReg(orderId, paymentInfo = {}) {
+  await eventRegTableReady;
+  const found = await pool.query('SELECT * FROM event_registrations WHERE order_id=$1 LIMIT 1', [orderId]);
+  if (!found.rows.length) return null;
+  const old = found.rows[0];
+  if (old.payment_status === 'PAID') return old;
+  const order = await cashfreeRequest(`${CASHFREE_BASE}/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
+  const expected = Math.round(Number(old.amount) * 100), got = Math.round(Number(order.order_amount) * 100);
+  if (order.order_status !== 'PAID' || order.order_currency !== 'INR' || !Number.isFinite(got) || got !== expected) {
+    throw new Error('Cashfree order is not PAID or amount does not match the registration.');
+  }
+  const payment = paymentInfo.payment || paymentInfo;
+  if (payment.payment_status && payment.payment_status !== 'SUCCESS') throw new Error('Cashfree payment is not successful.');
+  if (payment.payment_amount !== undefined && Math.round(Number(payment.payment_amount) * 100) !== expected) throw new Error('Cashfree payment amount mismatch.');
+  const upd = await pool.query(
+    "UPDATE event_registrations SET payment_status='PAID',cf_payment_id=COALESCE($2,cf_payment_id),payment_time=COALESCE($3::timestamptz,NOW()),updated_at=NOW() WHERE order_id=$1 AND payment_status<>'PAID' RETURNING *",
+    [orderId, payment.cf_payment_id || paymentInfo.cf_payment_id || null, payment.payment_time || paymentInfo.payment_time || null]
+  );
+  if (!upd.rows.length) return (await pool.query('SELECT * FROM event_registrations WHERE order_id=$1', [orderId])).rows[0] || null;
+  await sendEventWhatsApp(upd.rows[0]);
+  return (await pool.query('SELECT * FROM event_registrations WHERE order_id=$1', [orderId])).rows[0];
+}
+
+app.post('/api/event-registrations', publicFormLimiter, async (req, res) => {
+  let createdOrderId = null;
+  try {
+    await eventRegTableReady;
+    const b = req.body || {};
+    if (b.website) return res.status(400).json({ error: 'Registration could not be submitted.' });
+    const name = String(b.name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    const phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
+    const email = String(b.email || '').trim().slice(0, 180);
+    const city = String(b.city || '').trim().slice(0, 100);
+    const attendees = Math.floor(Number(b.attendees || 1));
+    if (name.length < 2) return res.status(400).json({ error: 'कृपया अपना नाम भरें।' });
+    if (!/^[6-9]\d{9}$/.test(phone)) return res.status(400).json({ error: 'कृपया सही 10 अंकों का WhatsApp/मोबाइल नंबर भरें।' });
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'सही email भरें या खाली छोड़ें।' });
+    if (!Number.isInteger(attendees) || attendees < 1 || attendees > 10) return res.status(400).json({ error: 'लोगों की संख्या 1 से 10 के बीच रखें।' });
+
+    let ev = null, eventId = null, title = String(b.eventTitle || '').trim().slice(0, 200);
+    if (b.eventId !== undefined && b.eventId !== null && String(b.eventId) !== '') {
+      const db = await readDB();
+      ev = (Array.isArray(db.events) ? db.events : []).find(x => String(x.id) === String(b.eventId));
+      if (!ev) return res.status(404).json({ error: 'यह event नहीं मिला।' });
+      eventId = String(ev.id); title = String(ev.title || ev.name || 'Event').slice(0, 200);
+    }
+    if (!title) return res.status(400).json({ error: 'Event की जानकारी नहीं मिली।' });
+    const closed = eventRegClosedReason(ev); if (closed) return res.status(400).json({ error: closed });
+
+    // Same person, same event: return the existing confirmed registration instead of duplicating it.
+    if (eventId) {
+      const dup = await pool.query("SELECT * FROM event_registrations WHERE event_id=$1 AND phone=$2 AND payment_status IN ('FREE','PAID') ORDER BY id DESC LIMIT 1", [eventId, phone]);
+      if (dup.rows.length) return res.json({ ok: true, already: true, ...eventRegPublic(dup.rows[0]) });
+      const cap = Math.floor(Number(ev.capacity ?? ev.seats ?? 0));
+      if (cap > 0) {
+        const used = await pool.query("SELECT COALESCE(SUM(attendees),0)::int AS n FROM event_registrations WHERE event_id=$1 AND payment_status IN ('FREE','PAID')", [eventId]);
+        if (used.rows[0].n + attendees > cap) return res.status(409).json({ error: 'क्षमा करें, इतनी सीटें उपलब्ध नहीं हैं।' });
+      }
+    }
+    const fee = eventFeeOf(ev), amount = Math.round(fee * attendees * 100) / 100;
+    if (amount > 200000) return res.status(400).json({ error: 'राशि सीमा से अधिक है।' });
+    const regNo = 'NSF-EVT-' + new Date().getFullYear() + '-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+    const meta = [eventId, title, String(ev?.date || ev?.eventDate || b.eventDate || '').slice(0, 40), String(ev?.time || b.eventTime || '').slice(0, 40), String(ev?.location || ev?.city || b.eventPlace || '').slice(0, 200)];
+
+    if (amount <= 0) {
+      const ins = await pool.query(
+        "INSERT INTO event_registrations(reg_no,event_id,event_title,event_date,event_time,event_place,name,phone,email,city,attendees,amount,payment_status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,0,'FREE') RETURNING *",
+        [regNo, ...meta, name, phone, email || null, city || null, attendees]
+      );
+      await sendEventWhatsApp(ins.rows[0]);
+      return res.status(201).json({ ok: true, ...eventRegPublic(ins.rows[0]) });
+    }
+    if (!CASHFREE_APP_ID || !CASHFREE_SECRET_KEY) return res.status(503).json({ error: 'Online payment अभी चालू नहीं है। कृपया संस्था से संपर्क करें।' });
+    const orderId = 'NSFEVT_' + Date.now() + '_' + crypto.randomBytes(4).toString('hex');
+    createdOrderId = orderId;
+    await pool.query(
+      "INSERT INTO event_registrations(reg_no,order_id,event_id,event_title,event_date,event_time,event_place,name,phone,email,city,attendees,amount,payment_status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'PENDING')",
+      [regNo, orderId, ...meta, name, phone, email || null, city || null, attendees, amount]
+    );
+    const created = await cashfreeRequest(`${CASHFREE_BASE}/orders`, { method: 'POST', body: JSON.stringify({
+      order_id: orderId, order_amount: amount, order_currency: 'INR',
+      customer_details: { customer_id: 'evt_' + crypto.randomBytes(8).toString('hex'), customer_name: name, customer_email: email || undefined, customer_phone: phone },
+      order_meta: { return_url: `${DONATION_SITE_URL}/?evt_order={order_id}#events`, notify_url: `${PUBLIC_BASE_URL}/api/donations/webhook` },
+      order_note: ('Event registration: ' + title).slice(0, 200)
+    }) });
+    return res.status(201).json({ ok: true, status: 'PENDING', regNo, orderId, amount, paymentSessionId: created.payment_session_id, mode: CASHFREE_MODE });
+  } catch (e) {
+    console.error('EVENT REGISTRATION ERROR:', e);
+    if (createdOrderId) { try { await pool.query("UPDATE event_registrations SET payment_status='FAILED',updated_at=NOW() WHERE order_id=$1 AND payment_status='PENDING'", [createdOrderId]); } catch (_) {} }
+    return res.status(500).json({ error: 'Registration नहीं हो सकी। कृपया थोड़ी देर बाद फिर कोशिश करें।' });
+  }
+});
+
+app.get('/api/event-registrations/status/:orderId', async (req, res) => {
+  try {
+    await eventRegTableReady;
+    const orderId = String(req.params.orderId || '').slice(0, 80);
+    if (!/^NSFEVT_[A-Za-z0-9_]+$/.test(orderId)) return res.status(400).json({ error: 'Invalid order ID.' });
+    const local = await pool.query('SELECT * FROM event_registrations WHERE order_id=$1 LIMIT 1', [orderId]);
+    if (!local.rows.length) return res.status(404).json({ error: 'Registration नहीं मिली।' });
+    let row = local.rows[0];
+    if (row.payment_status === 'PENDING') {
+      const order = await cashfreeRequest(`${CASHFREE_BASE}/orders/${encodeURIComponent(orderId)}`, { method: 'GET' });
+      if (order.order_status === 'PAID') {
+        const payments = await cashfreeRequest(`${CASHFREE_BASE}/orders/${encodeURIComponent(orderId)}/payments`, { method: 'GET' });
+        const paid = (Array.isArray(payments) ? payments : []).find(p => p.payment_status === 'SUCCESS');
+        if (paid) row = (await finalizeEventReg(orderId, paid)) || row;
+      } else if (['EXPIRED', 'TERMINATED'].includes(order.order_status)) {
+        await pool.query("UPDATE event_registrations SET payment_status='FAILED',updated_at=NOW() WHERE order_id=$1 AND payment_status='PENDING'", [orderId]);
+      }
+    }
+    row = (await pool.query('SELECT * FROM event_registrations WHERE order_id=$1', [orderId])).rows[0];
+    res.set('Cache-Control', 'no-store');
+    return res.json(eventRegPublic(row));
+  } catch (e) {
+    console.error('EVENT REG STATUS ERROR:', e);
+    return res.status(500).json({ error: 'Payment की जाँच नहीं हो सकी। थोड़ी देर बाद फिर देखें।' });
+  }
+});
+
+app.get('/api/event-registrations/receipt/:regNo', async (req, res) => {
+  try {
+    await eventRegTableReady;
+    const regNo = String(req.params.regNo || '').slice(0, 40);
+    if (!/^NSF-EVT-\d{4}-[A-F0-9]{8}$/.test(regNo)) return res.status(400).send('Invalid registration number.');
+    const r = await pool.query("SELECT * FROM event_registrations WHERE reg_no=$1 AND payment_status IN ('FREE','PAID') LIMIT 1", [regNo]);
+    if (!r.rows.length) return res.status(404).send('Confirmed registration receipt not available.');
+    const d = r.rows[0], paid = d.payment_status === 'PAID', amt = Number(d.amount);
+    const when = [d.event_date ? String(d.event_date).slice(0, 10).split('-').reverse().join('/') : '', d.event_time || ''].filter(Boolean).join(' · ');
+    const rows = [['Registration No.', d.reg_no], ['Event', d.event_title], ['Date / Time', when || '—'], ['Venue', d.event_place || '—'],
+      ['Name', d.name], ['Mobile', d.phone], ['Email', d.email || '—'], ['City', d.city || '—'], ['Persons', d.attendees],
+      ['Amount Paid', paid ? '₹ ' + amt.toFixed(2) : 'Free Entry'], ['Payment Status', paid ? 'PAID' : 'NO PAYMENT REQUIRED'],
+      ...(paid && d.cf_payment_id ? [['Payment Ref.', d.cf_payment_id]] : []),
+      ['Registered On', new Date(d.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })]];
+    res.set('Cache-Control', 'no-store');
+    res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Event ${paid ? 'Receipt' : 'Pass'} ${safeText(d.reg_no)}</title><style>
+body{margin:0;background:#eef3f0;font-family:Arial,Helvetica,sans-serif;color:#13261f}.page{max-width:720px;margin:24px auto;background:#fff;border:3px double #0a6b4a;border-radius:14px;padding:30px 34px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+h1{margin:0;text-align:center;color:#0a6b4a;font-size:26px;letter-spacing:.5px}.sub{text-align:center;color:#51645b;font-size:12.5px;margin:4px 0 14px}.tag{display:block;text-align:center;margin:10px auto 16px;background:#0a6b4a;color:#fff;border-radius:999px;padding:7px 18px;width:max-content;font-weight:700;font-size:14px}
+table{width:100%;border-collapse:collapse}td{padding:9px 10px;border-bottom:1px solid #dde7e1;font-size:14.5px;vertical-align:top}td:first-child{width:38%;color:#51645b;font-weight:700}
+.foot{margin-top:18px;font-size:12px;color:#51645b;text-align:center;line-height:1.6}.bar{text-align:center;margin:18px 0}.bar button{background:#f5a400;color:#111;border:0;border-radius:10px;padding:12px 22px;font-weight:700;font-size:15px;cursor:pointer;margin:4px}
+@media print{body{background:#fff}.page{box-shadow:none;margin:0;border-radius:0}.bar{display:none}}</style></head><body><div class="page">
+<h1>NISHA SEVA FOUNDATION</h1><div class="sub">Plot No. 4-5, Vinayak Vihar Colony, Jamwaramgarh, Jaipur 303109 · Regd. No. RJ/2025/0878005</div>
+<span class="tag">${paid ? 'EVENT REGISTRATION RECEIPT' : 'EVENT ENTRY PASS'}</span>
+<table>${rows.map(([k, v]) => `<tr><td>${safeText(k)}</td><td>${safeText(v)}</td></tr>`).join('')}</table>
+<div class="foot">कृपया event के दिन यह पास / Registration No. साथ रखें। · Please carry this pass or your registration number to the event.<br>This is a computer generated document.</div>
+<div class="bar"><button onclick="window.print()">📄 Download PDF / Print</button></div></div></body></html>`);
+  } catch (e) {
+    console.error('EVENT RECEIPT ERROR:', e);
+    return res.status(500).send('Receipt could not be generated.');
+  }
+});
+
+app.get('/api/admin/event-registrations', requireAdmin, async (req, res) => {
+  try {
+    await eventRegTableReady;
+    const r = await pool.query('SELECT reg_no,event_id,event_title,event_date,name,phone,email,city,attendees,amount,payment_status,payment_time,wa_status,wa_error,created_at FROM event_registrations ORDER BY created_at DESC LIMIT 1000');
+    res.set('Cache-Control', 'no-store');
+    return res.json({ registrations: r.rows });
+  } catch (e) {
+    console.error('ADMIN EVENT REGS ERROR:', e);
+    return res.status(500).json({ error: 'Event registrations load नहीं हो सकीं।' });
+  }
 });
 
 /* =========================================================
