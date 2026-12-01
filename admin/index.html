@@ -583,6 +583,7 @@ header{background:linear-gradient(120deg,#07111e,#13253a)!important;border-botto
 .nsf-studio-tabs button{border-radius:12px}
 @media(max-width:700px){.nsf-doc-studio{padding:12px}.nsf-doc-actions button{flex:1 1 145px}.nsf-doc-preview{padding:6px}}
 </style>
+<style id="nsf-edit-css">.nsf-edit-ov{position:fixed;inset:0;z-index:99995;display:flex;align-items:center;justify-content:center;padding:14px}.nsf-edit-b{position:absolute;inset:0;background:rgba(5,15,25,.7)}.nsf-edit-p{position:relative;background:#fff;color:#14263d;border-radius:16px;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.4)}.nsf-edit-p h3{margin:0 0 6px;color:#0d2942}.nsf-edit-g{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.nsf-edit-g label{display:flex;flex-direction:column;gap:5px;font-weight:700;font-size:13px}.nsf-edit-g label.full{grid-column:1/-1}.nsf-edit-g input,.nsf-edit-g select,.nsf-edit-g textarea{padding:11px;border:1px solid #cdd7e2;border-radius:10px;font:inherit;font-weight:400;background:#fff;color:#14263d;width:100%;box-sizing:border-box}.nsf-edit-a{display:flex;gap:10px;justify-content:flex-end}.nsf-edit-m{min-height:20px;font-weight:700;color:#a22c38}@media(max-width:560px){.nsf-edit-g{grid-template-columns:1fr}}</style>
 <style id="nsf-menu-groups">
 .tabs .nsf-mg{background:#0f1c2b;border:1px solid #223347;border-radius:14px;margin:0 0 8px;overflow:hidden}
 .tabs .nsf-mg.accent{border-color:#7a5a1d;background:linear-gradient(160deg,#241c0d,#101c2b)}
@@ -1192,9 +1193,61 @@ const _nsfOrigRender=secretaryRenderDocumentStudio;secretaryRenderDocumentStudio
 function secretaryFeatureHeader(feature){
   return `<div class="row"><div><h2>${feature[3]} ${feature[1]}</h2></div><button class="muted" onclick="renderSecretaryPanel()">← All Functions</button></div>`;
 }
+/* ===== generic Edit / Save dialog (finance + secretary records) ===== */
+function nsfLocalDate(v){if(!v)return"";const d=new Date(v);if(isNaN(d))return String(v).slice(0,10);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function nsfEditOpen(o){
+  const old=document.getElementById("nsfEditOv");if(old)old.remove();
+  const inp=f=>{const v=f.value==null?"":f.value,req=f.required?" required":"",nm=` name="${f.k}"`;
+    if(f.type==="textarea")return`<textarea${nm} rows="4"${req} maxlength="${f.max||3000}">${esc(v)}</textarea>`;
+    if(f.type==="select")return`<select${nm}${req}>${f.options.map(op=>{const ov=Array.isArray(op)?op[0]:op,ol=Array.isArray(op)?op[1]:op;return`<option value="${esc(ov)}"${String(ov)===String(v)?" selected":""}>${esc(ol)}</option>`}).join("")}</select>`;
+    return`<input${nm} type="${f.type||"text"}" value="${esc(v)}"${req}${f.step?` step="${f.step}"`:""}${f.min?` min="${f.min}"`:""} maxlength="${f.max||200}">`};
+  const ov=document.createElement("div");ov.id="nsfEditOv";ov.className="nsf-edit-ov";
+  ov.innerHTML=`<div class="nsf-edit-b" data-x="1"></div><form class="nsf-edit-p"><h3>${o.title}</h3>${o.note?`<p class="small">${o.note}</p>`:""}<div class="nsf-edit-g">${o.fields.map(f=>`<label class="${f.full?"full":""}"><span>${f.label}${f.required?" *":""}</span>${inp(f)}</label>`).join("")}</div><div class="nsf-edit-m"></div><div class="nsf-edit-a"><button type="button" class="muted" data-x="1">Cancel</button><button type="submit" class="primary">💾 Save changes</button></div></form>`;
+  ov.addEventListener("click",e=>{if(e.target.dataset&&e.target.dataset.x)ov.remove()});
+  ov.querySelector("form").addEventListener("submit",async e=>{e.preventDefault();const f=e.target,b=Object.fromEntries(new FormData(f).entries()),m=ov.querySelector(".nsf-edit-m"),btn=f.querySelector(".primary");btn.disabled=true;m.textContent="Saving…";
+    try{await o.save(b);ov.remove();o.done&&o.done()}catch(er){m.textContent="❌ "+(er.message||er);btn.disabled=false}});
+  document.body.appendChild(ov);const first=ov.querySelector("input,select,textarea");first&&first.focus();
+}
+function nsfOptsFrom(sel,cur){const el=document.querySelector(sel);let o=el?Array.from(el.options).map(x=>x.value||x.textContent).filter(Boolean):[];if(cur&&o.indexOf(cur)<0)o.unshift(cur);return o}
+function nsfAccOpts(){return [["","Not specified"]].concat((window.NSF_ACC||[]).filter(a=>a.active).map(a=>[String(a.id),a.account_name]))}
+function financeEditIncome(id){
+  const x=(window.NSF_INC||{})[id];if(!x)return;
+  nsfEditOpen({title:"✏️ Edit Income · "+esc(x.receipt_no),note:"बदलाव Audit Log में दर्ज होंगे। Receipt नंबर वही रहेगा।",fields:[
+    {k:"payerName",label:"Received From / Payer",value:x.payer_name,required:1,max:140,full:1},
+    {k:"category",label:"Category",type:"select",options:nsfOptsFrom("#financeIncomeForm [name=category]",x.category),value:x.category,required:1},
+    {k:"amount",label:"Amount (INR)",type:"number",step:"0.01",min:"1",value:x.amount,required:1},
+    {k:"incomeDate",label:"Income Date",type:"date",value:nsfLocalDate(x.income_date),required:1},
+    {k:"paymentMode",label:"Payment Mode",type:"select",options:[["CASH","Cash"],["BANK_TRANSFER","Bank Transfer"],["UPI","UPI"],["CHEQUE","Cheque"],["OTHER","Other"]],value:x.payment_mode,required:1},
+    {k:"accountId",label:"Deposit Account",type:"select",options:nsfAccOpts(),value:x.account_id==null?"":String(x.account_id)},
+    {k:"referenceNo",label:"Reference / Transaction ID",value:x.reference_no||"",max:120},
+    {k:"notes",label:"Notes",type:"textarea",value:x.notes||"",max:2000,full:1}],
+    save:b=>api("/api/finance/income/"+id,{method:"PUT",body:JSON.stringify(b)}),done:()=>renderFinanceModule("financeIncome")});
+}
+function financeEditExpense(id){
+  const x=(window.NSF_EXP||{})[id];if(!x)return;
+  nsfEditOpen({title:"✏️ Edit Expense · "+esc(x.expense_no),note:"सिर्फ़ Pending खर्च बदला जा सकता है। Approve/Paid होने के बाद Audit के लिए लॉक हो जाता है।",fields:[
+    {k:"vendorName",label:"Vendor / Payee",value:x.vendor_name,required:1,max:140,full:1},
+    {k:"category",label:"Category",type:"select",options:nsfOptsFrom("#financeExpenseForm [name=category]",x.category),value:x.category,required:1},
+    {k:"amount",label:"Amount (INR)",type:"number",step:"0.01",min:"1",value:x.amount,required:1},
+    {k:"expenseDate",label:"Expense Date",type:"date",value:nsfLocalDate(x.expense_date),required:1},
+    {k:"accountId",label:"Payment Account (planned)",type:"select",options:nsfAccOpts(),value:x.account_id==null?"":String(x.account_id)},
+    {k:"description",label:"Purpose / Description",type:"textarea",value:x.description,required:1,max:3000,full:1}],
+    save:b=>api("/api/finance/expenses/"+id,{method:"PUT",body:JSON.stringify(b)}),done:()=>renderFinanceModule("financeExpenses")});
+}
+function secretaryEditRecord(id){
+  const x=(window.NSF_SEC||{})[id];if(!x)return;
+  nsfEditOpen({title:"✏️ Edit Record #"+id,fields:[
+    {k:"title",label:"Title",value:x.title||"",required:1,max:180,full:1},
+    {k:"date",label:"Date",type:"date",value:nsfLocalDate(x.date)},
+    {k:"status",label:"Status",type:"select",options:[["draft","Draft"],["pending","Pending"],["in_progress","In progress"],["completed","Completed"]],value:x.status||"draft",required:1},
+    {k:"location",label:"Location",value:x.location||"",max:220,full:1},
+    {k:"content",label:"Details",type:"textarea",value:x.content||"",required:1,max:12000,full:1}],
+    save:b=>api("/api/secretary/records/"+id,{method:"PUT",body:JSON.stringify(b)}),done:()=>{if(typeof secretaryActiveFeature!=="undefined"&&secretaryActiveFeature)secretaryOpenFeature(secretaryActiveFeature)}});
+}
 function secretaryRecordCard(x,fields){
   const labels={name:"Name",fullName:"Full Name",applicantName:"Applicant",email:"Email",phone:"Mobile",mobile:"Mobile",status:"Status",submittedAt:"Submitted On",volunteerId:"Volunteer ID",title:"Title",date:"Date",location:"Location",content:"Details",createdAt:"Created At"};
-  return `<div class="item"><div class="row"><b>${esc(x.title||x.name||x.fullName||x.applicantName||("Record #"+(x.id||"")))}</b><span class="status ${["completed","active","approved"].includes(String(x.status||"").toLowerCase())?"active":"pending"}">${esc(x.status||"Record")}</span></div><div class="volunteer-info">${fields.filter(k=>x[k]!==undefined&&x[k]!==null&&x[k]!=="").map(k=>`<div class="info-box"><strong>${labels[k]||k}</strong>${esc(typeof x[k]==="object"?JSON.stringify(x[k]):x[k])}</div>`).join("")}</div></div>`;
+  window.NSF_SEC=window.NSF_SEC||{};if(x.category&&x.id)window.NSF_SEC[x.id]=x;
+  return `<div class="item"><div class="row"><b>${esc(x.title||x.name||x.fullName||x.applicantName||("Record #"+(x.id||"")))}</b>${x.category&&x.id?`<button class="muted" onclick="secretaryEditRecord(${x.id})">✏️ Edit</button>`:''}<span class="status ${["completed","active","approved"].includes(String(x.status||"").toLowerCase())?"active":"pending"}">${esc(x.status||"Record")}</span></div><div class="volunteer-info">${fields.filter(k=>x[k]!==undefined&&x[k]!==null&&x[k]!=="").map(k=>`<div class="info-box"><strong>${labels[k]||k}</strong>${esc(typeof x[k]==="object"?JSON.stringify(x[k]):x[k])}</div>`).join("")}</div></div>`;
 }
 function secretaryPhotoToDataUrl(file){
   return new Promise(function(res,rej){
@@ -1597,7 +1650,7 @@ async function renderAkmsm(){
 async function renderTransparencyAdmin(){
   const c=document.getElementById('content');c.innerHTML='<div class="small">Loading…</div>';
   let d;try{d=await api('/api/admin/transparency')}catch(e){c.innerHTML='<div class="err">'+esc(e.message||e)+'</div>';return}
-  const t=d.content||{};window.nsfTP={intro:t.intro||'',beneficiaries:t.beneficiaries||'',documents:[...(t.documents||[])],fundUse:[...(t.fundUse||[])],impact:[...(t.impact||[])]};
+  const t=d.content||{};window.nsfTP={intro:t.intro||'',beneficiaries:t.beneficiaries||'',documents:[...(t.documents||[])],fundUse:[...(t.fundUse||[])],impact:[...(t.impact||[])],packages:(t.packages||[]).map(x=>({...x})),goal:{title:'',target:0,since:'',...(t.goal||{})}};
   nsfTpDraw(d.registration);
 }
 function nsfTpDraw(reg){
@@ -1606,6 +1659,10 @@ function nsfTpDraw(reg){
   c.innerHTML=`<div class="row"><div><h2>🔍 Transparency Page · पारदर्शिता</h2><div class="small">साइट के "Transparency" हिस्से में यही दिखता है। 12A/80G का विवरण अपने-आप आता है।</div></div><button class="primary" onclick="nsfTpSave()">💾 Save</button></div>
   <div class="item"><b>पंजीकरण (स्वचालित) · Registration</b><div class="small" style="margin-top:6px">PAN ${esc(reg.pan)} · CIN ${esc(reg.cin)}<br>12A URN ${esc(reg.reg12a.urn)} (${esc(reg.reg12a.status)}, ${esc(reg.reg12a.date)}, ${esc(reg.reg12a.ay)})<br>80G URN ${esc(reg.reg80g.urn)} (${esc(reg.reg80g.status)}, ${esc(reg.reg80g.date)}, ${esc(reg.reg80g.ay)})</div></div>
   <div class="item"><label class="small">परिचय · Intro</label><textarea id="tpIntro" rows="2" style="width:100%">${esc(p.intro)}</textarea><label class="small">लाभार्थी · Beneficiaries (रसीद और साइट पर)</label><textarea id="tpBen" rows="2" style="width:100%">${esc(p.beneficiaries)}</textarea></div>
+  <div class="item"><b>🎯 दान का लक्ष्य · Donation goal</b><div class="small" style="margin:4px 0 8px">साइट पर लक्ष्य-बार दिखता है। लक्ष्य 0 रखें तो बार छिप जाता है। "शुरुआत की तारीख" खाली रखने पर अब तक का सारा दान गिना जाता है।</div>
+   <div class="nsf-tp-row"><input id="tpGoalTitle" placeholder="लक्ष्य का नाम, जैसे: सर्दी में कंबल / Winter blankets" value="${esc(p.goal.title)}"><input id="tpGoalTarget" type="number" min="0" placeholder="लक्ष्य ₹" value="${esc(p.goal.target)}" style="max-width:140px"><input id="tpGoalSince" type="date" value="${esc(p.goal.since)}" style="max-width:160px"></div></div>
+  <div class="item"><div class="row"><b>🎁 राशि-पैकेज · Amount packages</b><button class="muted" onclick="nsfTpAdd('packages')">+ Add</button></div><div class="small" style="margin:4px 0 8px">दान फ़ॉर्म के ऊपर कार्ड बनकर दिखते हैं। लेबल में वही लिखें जो आप सच में कर सकते हैं (जैसे "एक बच्चे की किताबें")।</div>
+   ${p.packages.map((x,i)=>`<div class="nsf-tp-row"><input type="number" min="1" data-k="packages" data-i="${i}" data-f="amount" value="${esc(x.amount)}" style="max-width:120px"><input data-k="packages" data-i="${i}" data-f="label" placeholder="Label" value="${esc(x.label)}"><button class="muted" onclick="nsfTpDel('packages',${i})">✕</button></div>`).join('')}</div>
   <div class="item"><div class="row"><b>📄 दस्तावेज़ (Annual / Audit रिपोर्ट आदि)</b><button class="muted" onclick="nsfTpAdd('documents')">+ Add</button></div>
    ${p.documents.map((x,i)=>`<div class="nsf-tp-row"><input data-k="documents" data-i="${i}" data-f="title" placeholder="Title" value="${esc(x.title)}"><input data-k="documents" data-i="${i}" data-f="year" placeholder="Year" value="${esc(x.year)}" style="max-width:110px"><input data-k="documents" data-i="${i}" data-f="url" placeholder="https://… (PDF link)" value="${esc(x.url)}"><label class="muted nsf-tp-up">⬆ PDF<input type="file" accept="application/pdf" hidden onchange="nsfTpUpload(this,${i})"></label><button class="muted" onclick="nsfTpDel('documents',${i})">✕</button></div>`).join('')||'<div class="small">अभी कोई दस्तावेज़ नहीं। PDF अपलोड करें या लिंक डालें।</div>'}</div>
   <div class="item"><div class="row"><b>💰 पैसा कहाँ जाता है (%)</b><span class="small">कुल: <b style="color:${Math.round(sum)===100?'#6fd39a':'#ffb84d'}">${sum}%</b> ${Math.round(sum)===100?'':'(100 होना चाहिए)'}</span><button class="muted" onclick="nsfTpAdd('fundUse')">+ Add</button></div>
@@ -1614,8 +1671,8 @@ function nsfTpDraw(reg){
    ${p.impact.map((x,i)=>`<div class="nsf-tp-row"><input data-k="impact" data-i="${i}" data-f="label" placeholder="Label" value="${esc(x.label)}"><input data-k="impact" data-i="${i}" data-f="value" placeholder="e.g. 250" value="${esc(x.value)}" style="max-width:130px"><button class="muted" onclick="nsfTpDel('impact',${i})">✕</button></div>`).join('')}</div><div id="tpMsg" class="small"></div>`;
   c.oninput=function(ev){const e=ev.target;if(!e.dataset||!e.dataset.k)return;window.nsfTP[e.dataset.k][+e.dataset.i][e.dataset.f]=e.type==='number'?Number(e.value):e.value};
 }
-function nsfTpSync(){const g=id=>document.getElementById(id);if(g('tpIntro')){nsfTP.intro=g('tpIntro').value;nsfTP.beneficiaries=g('tpBen').value}}
-function nsfTpAdd(k){nsfTpSync();nsfTP[k].push(k==='documents'?{title:'',url:'',year:''}:k==='fundUse'?{label:'',pct:0}:{label:'',value:''});nsfTpDraw()}
+function nsfTpSync(){const g=id=>document.getElementById(id);if(g('tpIntro')){nsfTP.intro=g('tpIntro').value;nsfTP.beneficiaries=g('tpBen').value}if(g('tpGoalTitle')){nsfTP.goal={title:g('tpGoalTitle').value,target:Number(g('tpGoalTarget').value)||0,since:g('tpGoalSince').value}}}
+function nsfTpAdd(k){nsfTpSync();nsfTP[k].push(k==='documents'?{title:'',url:'',year:''}:k==='fundUse'?{label:'',pct:0}:k==='packages'?{amount:500,label:''}:{label:'',value:''});nsfTpDraw()}
 function nsfTpDel(k,i){nsfTpSync();nsfTP[k].splice(i,1);nsfTpDraw()}
 async function nsfTpUpload(inp,i){
   const f=inp.files&&inp.files[0];if(!f)return;const m=document.getElementById('tpMsg');m.textContent='Uploading…';
@@ -5134,8 +5191,8 @@ async function renderFinanceModule(section){
       const d=await api('/api/finance/donations'),rows=(d.donations||[]).map(x=>`<tr><td><b>${esc(x.receipt_no||'—')}</b><br><small>${esc(x.order_id)}</small></td><td>${esc(x.donor_name)}<br><small>${esc(x.donor_phone)}</small></td><td>${financeMoney(x.amount)}</td><td>${financePill(x.payment_status)}</td><td>${esc(x.payment_time?new Date(x.payment_time).toLocaleString('en-IN'):'—')}</td><td>${esc(x.sms_status||'—')}</td></tr>`);
       body=`<div class="finance-toolbar"><div><h2>💚 Donation Accounts</h2><p class="small">Cashfree से आए verified payment records. पुराने donations भी शामिल हैं।</p></div><button class="finance-btn blue" onclick="financeExportData('donations')">⇩ Export CSV</button></div>${financeTable(['Receipt / Order','Donor','Amount','Payment Status','Payment Time','SMS'],rows)}`;
     } else if(section==='financeIncome'){
-      const [d,a]=await Promise.all([api('/api/finance/income'),api('/api/finance/accounts')]),accounts=a.accounts||[];
-      const rows=(d.income||[]).map(x=>`<tr><td><b>${esc(x.receipt_no)}</b></td><td>${esc(x.payer_name)}</td><td>${esc(x.category)}</td><td>${financeMoney(x.amount)}</td><td>${esc(x.income_date)}</td><td>${esc(x.payment_mode)}</td><td><button class="finance-btn ghost" onclick="financeOpenReceipt(${x.id})">↗ Receipt</button></td></tr>`);
+      const [d,a]=await Promise.all([api('/api/finance/income'),api('/api/finance/accounts')]),accounts=a.accounts||[];window.NSF_INC={};(d.income||[]).forEach(x=>window.NSF_INC[x.id]=x);window.NSF_ACC=accounts;
+      const rows=(d.income||[]).map(x=>`<tr><td><b>${esc(x.receipt_no)}</b></td><td>${esc(x.payer_name)}</td><td>${esc(x.category)}</td><td>${financeMoney(x.amount)}</td><td>${esc(x.income_date)}</td><td>${esc(x.payment_mode)}</td><td><button class="finance-btn ghost" onclick="financeOpenReceipt(${x.id})">↗ Receipt</button> <button class="finance-btn gold" onclick="financeEditIncome(${x.id})">✏️ Edit</button></td></tr>`);
       body=`<div class="finance-toolbar"><div><h2>↗ Income Register</h2><p class="small">Cashfree donations के अतिरिक्त प्राप्त आय दर्ज करें।</p></div></div>
       <form class="finance-form" id="financeIncomeForm">
         <div class="finance-field"><label>Received From / Payer *</label><input name="payerName" required maxlength="140" placeholder="व्यक्ति / संस्था का Name"></div>
@@ -5150,9 +5207,9 @@ async function renderFinanceModule(section){
       </form>
       <div class="finance-section-title"><span class="symbol">₹</span><b>Saved Income Records</b></div>${financeTable(['Receipt No.','Received From','Category','Amount','Date','Mode','Receipt'],rows)}`;
     } else if(section==='financeExpenses'||section==='financeApprovals'){
-      const [d,a]=await Promise.all([api('/api/finance/expenses'),api('/api/finance/accounts')]),accounts=a.accounts||[];
+      const [d,a]=await Promise.all([api('/api/finance/expenses'),api('/api/finance/accounts')]),accounts=a.accounts||[];window.NSF_EXP={};(d.expenses||[]).forEach(x=>window.NSF_EXP[x.id]=x);window.NSF_ACC=accounts;
       const list=(d.expenses||[]).filter(x=>section==='financeApprovals'?x.status==='PENDING':true);
-      const rows=list.map(x=>`<tr><td><b>${esc(x.expense_no)}</b><br><small>${esc(x.vendor_name)}</small></td><td>${esc(x.category)}<br><small>${esc(x.expense_date)}</small></td><td>${financeMoney(x.amount)}</td><td>${financePill(x.status)}</td><td>${esc(x.requested_by)}</td><td>${x.bill_path?`<button class="finance-btn ghost" onclick="financeOpenBill('${esc(x.bill_path)}')">▧ Bill</button>`:''} ${x.payment_proof_path?`<button class="finance-btn ghost" onclick="financeOpenBill('${esc(x.payment_proof_path)}')">✓ Proof</button>`:''} ${!x.bill_path&&!x.payment_proof_path?'—':''}</td><td>${section==='financeApprovals'&&currentRole==='admin'?`<button class="finance-btn primary" onclick="financeDecide(${x.id},'APPROVE')">✓ Approve</button> <button class="finance-btn red" onclick="financeDecide(${x.id},'REJECT')">× Reject</button>`:(x.status==='APPROVED'?`<button class="finance-btn gold" onclick="financeMarkPaid(${x.id})">₹ Mark Paid</button>`:'—')}</td></tr>`);
+      const rows=list.map(x=>`<tr><td><b>${esc(x.expense_no)}</b><br><small>${esc(x.vendor_name)}</small></td><td>${esc(x.category)}<br><small>${esc(x.expense_date)}</small></td><td>${financeMoney(x.amount)}</td><td>${financePill(x.status)}</td><td>${esc(x.requested_by)}</td><td>${x.bill_path?`<button class="finance-btn ghost" onclick="financeOpenBill('${esc(x.bill_path)}')">▧ Bill</button>`:''} ${x.payment_proof_path?`<button class="finance-btn ghost" onclick="financeOpenBill('${esc(x.payment_proof_path)}')">✓ Proof</button>`:''} ${!x.bill_path&&!x.payment_proof_path?'—':''}</td><td>${section==='financeApprovals'&&currentRole==='admin'?`<button class="finance-btn primary" onclick="financeDecide(${x.id},'APPROVE')">✓ Approve</button> <button class="finance-btn red" onclick="financeDecide(${x.id},'REJECT')">× Reject</button>`:(x.status==='APPROVED'?`<button class="finance-btn gold" onclick="financeMarkPaid(${x.id})">₹ Mark Paid</button>`:(x.status==='PENDING'&&section==='financeExpenses'?`<button class="finance-btn gold" onclick="financeEditExpense(${x.id})">✏️ Edit</button>`:'—'))}</td></tr>`);
       body=`<div class="finance-toolbar"><div><h2>${section==='financeApprovals'?'✓ Expense Approval Desk':'↘ Expense Register'}</h2><p class="small">${section==='financeApprovals'?'केवल Admin/President यहाँ Requests approve या reject कर सकता है।':'Expense request दर्ज करें; Admin की मंजूरी के बाद payment details दर्ज करें।'}</p></div></div>
       ${section==='financeExpenses'?`<form class="finance-form" id="financeExpenseForm">
         <div class="finance-field"><label>Vendor / Payee *</label><input name="vendorName" required maxlength="140"></div>
