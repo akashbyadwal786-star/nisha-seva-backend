@@ -3537,7 +3537,7 @@ async function downloadSevenPageInternshipPDF(data){
     page=out.addPage([W,H]); letterHeader(page,true);
     let cy=H-112;
     cy=drawLabeledRow(page,cy,'4. MENTOR DETAILS','',27,.46);
-    cy=drawLabeledRow(page,cy,'NAME','ASHUTOSH GURJAR',27,.46);
+    cy=drawLabeledRow(page,cy,'NAME','KRISHAN KUMAR MEENA',27,.46);
     cy=drawLabeledRow(page,cy,'DESIGNATION','MENTOR',27,.46);
     cy=drawLabeledRow(page,cy,'CONTACT','8905780017',27,.46);
     cy=drawLabeledRow(page,cy,'EMAIL','NISHASEVAFOUNDATION@GMAIL.COM',27,.46);
@@ -3686,7 +3686,7 @@ function downloadOfferLetterPDF(){
     if(s.includes('offline'))return 'Offline';
     return 'Offline';
   })();
-  const mentorName='Krishan Meena';
+  const mentorName='Krishan Kumar Meena';
   const mentorDesignation='College Coordinator';
   const mentorContact=escLocal(x.mobile||x.phone||'7568660017');
   const mentorEmail=escLocal(x.email||'nishasevafoundation@gmail.com');
