@@ -1668,6 +1668,7 @@ async function render(){
           <button class="easy-action ea-picture" onclick="current==='gallery'?galleryEditor():quickContentEditor('picture')"><span class="ea-icon">▧</span><span><b>Picture Upload</b><small>फोटो चुनें और अपलोड करें</small></span></button>
           <button class="easy-action ea-add" onclick="current==='gallery'?galleryEditor():quickContentEditor('all')"><span class="ea-icon">＋</span><span><b>${({events:'Add Event',gallery:'Add Gallery Item',documents:'Add Document',donors:'Add Donor'})[current]}</b><small>पूरा कंटेंट भरकर सेव करें</small></span></button>
         ` : "")}
+        ${current === "events" ? `<button class="easy-action" onclick="nsfEventRegs()"><span class="ea-icon">👥</span><span><b>Event Registrations</b><small>कौन-कौन register हुआ, payment और WhatsApp status देखें</small></span></button>` : ""}
         ${current === "volunteers" ? `<div class="easy-action"><span class="ea-icon">♟</span><span><b>Volunteer Management</b><small>Record खोलें और उपलब्ध action buttons इस्तेमाल करें</small></span></div>` : ""}
         ${current === "internships" ? `<div class="easy-action"><span class="ea-icon">🎓</span><span><b>Student Internship</b><small>आवेदन खोलें, review करें और approval actions इस्तेमाल करें</small></span></div>` : ""}
         ${current === "projectSubmissions" ? `<div class="easy-action"><span class="ea-icon">▤</span><span><b>Student Projects</b><small>प्रोजेक्ट खोलें और submission review करें</small></span></div>` : ""}
@@ -2060,6 +2061,7 @@ function quickContentEditor(focusField){
     <label><b>Title / Name</b></label><input id="qcTitle" placeholder="${esc(sectionLabel)} title or name" ${focusField==='title'?'autofocus':''}>
     <br><br><label><b>Description</b></label><textarea id="qcDescription" rows="4" placeholder="Content description" ${focusField==='description'?'autofocus':''}></textarea>
     ${current==='donors'?'<br><br><label><b>Contribution / Amount (optional)</b></label><input id="qcAmount" placeholder="Contribution details">':''}
+    ${current==='events'?'<br><br><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"><div><label><b>Event Date *</b></label><input id="qcDate" type="date"></div><div><label><b>Time</b></label><input id="qcTime" placeholder="10:00 AM"></div><div><label><b>Location</b></label><input id="qcLocation" placeholder="Jamwaramgarh, Jaipur"></div><div><label><b>Fee per person (₹) — खाली = Free</b></label><input id="qcFee" type="number" min="0" step="1" placeholder="0"></div><div><label><b>Seats (optional)</b></label><input id="qcCapacity" type="number" min="0" step="1" placeholder="जैसे 100"></div></div>':''}
     <br><br><label><b>Picture</b></label><input id="qcPicture" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewQuickPicture(this)">
     <div id="qcPreview" style="margin:12px 0"></div><div id="qcMessage"></div>
     <div class="actions" style="margin-top:18px"><button class="ea-title" style="background:#2563eb;color:#fff" onclick="document.getElementById('qcTitle').focus()">T Title</button><button style="background:#7c3aed;color:#fff" onclick="document.getElementById('qcDescription').focus()">☷ Description</button><button style="background:#db2777;color:#fff" onclick="document.getElementById('qcPicture').click()">▧ Picture</button><button class="success" onclick="saveQuickContent()">✓ Save ${esc(sectionLabel)}</button></div>
@@ -2256,6 +2258,25 @@ function communityContentEditor(record){
   });
 }
 
+async function nsfEventRegs(){
+  document.getElementById('nsfEvtRegModal')?.remove();
+  document.body.insertAdjacentHTML('beforeend','<div class="modal" id="nsfEvtRegModal"><div class="modalbox" style="max-width:1100px"><div class="row"><h2>👥 Event Registrations</h2><button class="muted" onclick="document.getElementById(\'nsfEvtRegModal\').remove()">✕ Close</button></div><div id="nsfEvtRegBody" class="small">Loading...</div></div></div>');
+  const body=document.getElementById('nsfEvtRegBody');
+  try{
+    const r=await api('/api/admin/event-registrations'),list=r.registrations||[];
+    if(!list.length){body.textContent='अभी कोई registration नहीं आई है।';return;}
+    const paid=list.filter(x=>x.payment_status==='PAID').reduce((s,x)=>s+Number(x.amount||0),0),people=list.filter(x=>['PAID','FREE'].includes(x.payment_status)).reduce((s,x)=>s+Number(x.attendees||0),0);
+    const wa={SENT_REQUESTED:'भेजा गया',NOT_CONFIGURED:'WhatsApp API सेट नहीं',FAILED:'Failed',NOT_SENT:'-'};
+    window.__nsfEvtRegList=list;
+    body.innerHTML='<p><b>'+list.length+'</b> registrations · <b>'+people+'</b> confirmed लोग · भुगतान प्राप्त <b>₹'+paid.toFixed(2)+'</b> <button style="margin-left:10px" onclick="nsfEventRegsCsv()">⬇ CSV Download</button></p><div style="overflow:auto;max-height:60vh"><table style="width:100%;border-collapse:collapse;font-size:.85rem"><thead><tr style="text-align:left;background:#eef3f0">'+['Reg No','Event','नाम','मोबाइल','लोग','राशि','Status','WhatsApp','तारीख'].map(t=>'<th style="padding:8px">'+t+'</th>').join('')+'</tr></thead><tbody>'+list.map(x=>'<tr style="border-bottom:1px solid #dde7e1"><td style="padding:7px">'+esc(x.reg_no)+'</td><td>'+esc(x.event_title)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.phone)+'</td><td>'+esc(x.attendees)+'</td><td>₹'+Number(x.amount||0).toFixed(0)+'</td><td><b>'+esc(x.payment_status)+'</b></td><td title="'+esc(x.wa_error||'')+'">'+esc(wa[x.wa_status]||x.wa_status)+'</td><td>'+esc(new Date(x.created_at).toLocaleString('en-IN'))+'</td></tr>').join('')+'</tbody></table></div>';
+  }catch(e){body.innerHTML='<div class="err">'+esc(e.message)+'</div>';}
+}
+function nsfEventRegsCsv(){
+  const list=window.__nsfEvtRegList||[],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=[['Reg No','Event','Name','Mobile','Email','City','Persons','Amount','Status','WhatsApp','Date']].concat(list.map(x=>[x.reg_no,x.event_title,x.name,x.phone,x.email,x.city,x.attendees,x.amount,x.payment_status,x.wa_status,x.created_at]));
+  const blob=new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='event-registrations.csv';document.body.appendChild(a);a.click();a.remove();
+}
 async function saveQuickContent(){
   const msg=document.getElementById('qcMessage');
   try{
@@ -2268,6 +2289,12 @@ async function saveQuickContent(){
     const obj={title,description};
     if(image)obj.image=image;
     if(current==='donors'){const amount=document.getElementById('qcAmount')?.value.trim();if(amount)obj.amount=amount;obj.name=title;}
+    if(current==='events'){
+      const g=i=>(document.getElementById(i)?.value||'').trim();
+      if(!g('qcDate'))throw new Error('कृपया Event Date चुनें, ताकि वेबसाइट पर तारीख दिखे।');
+      obj.date=g('qcDate');if(g('qcTime'))obj.time=g('qcTime');if(g('qcLocation'))obj.location=g('qcLocation');
+      if(g('qcFee')&&Number(g('qcFee'))>0)obj.fee=Number(g('qcFee'));if(g('qcCapacity')&&Number(g('qcCapacity'))>0)obj.capacity=Number(g('qcCapacity'));
+    }
     await api('/api/'+current,{method:'POST',body:JSON.stringify(obj)});
     document.getElementById('quickContentModal')?.remove();await render();
   }catch(e){if(msg)msg.innerHTML=`<div class="err">${esc(e.message)}</div>`;else alert(e.message);}
@@ -2282,7 +2309,8 @@ const NSF_REC_DEFAULTS={events:["title","date","location","description","image"]
 function nsfRecordForm(x){
   x=x&&typeof x==="object"?x:{};
   const sec=current,isEdit=x.id!==undefined&&x.id!==null,PH="[file payload omitted from list view]";
-  const keys=isEdit?Object.keys(x).filter(k=>k!=="id"&&x[k]!==PH&&!/^(createdAt|submittedAt)$/.test(k)):NSF_REC_DEFAULTS[sec].slice();
+  let keys=isEdit?Object.keys(x).filter(k=>k!=="id"&&x[k]!==PH&&!/^(createdAt|submittedAt)$/.test(k)):NSF_REC_DEFAULTS[sec].slice();
+  if(sec==="events"){["date","time","location","fee","capacity","registrationOpen"].forEach(k=>{if(!keys.includes(k)&&(!isEdit||x[k]===undefined))keys.push(k)});}
   const isImg=k=>/(image|photo|picture|logo|cover|thumbnail)/i.test(k);
   const st='display:block;width:100%;margin-top:6px;padding:11px;border:1px solid #d5dfe7;border-radius:10px;font:inherit;box-sizing:border-box;background:#fff;color:#12263a';
   function control(k,val){
@@ -2295,7 +2323,7 @@ function nsfRecordForm(x){
     let ctl;
     if(kind==="bool")ctl=`<select data-rkey="${esc(k)}" data-rkind="bool" style="${st}"><option value="true"${val?" selected":""}>Yes</option><option value="false"${val?"":" selected"}>No</option></select>`;
     else if(kind==="json"||(kind==="str"&&(String(v).length>80||/description|message|details|content|note|about/i.test(k))))ctl=`<textarea data-rkey="${esc(k)}" data-rkind="${kind}" rows="${kind==="json"?6:4}" style="${st}">${esc(v)}</textarea>`;
-    else ctl=`<input data-rkey="${esc(k)}" data-rkind="${kind}" type="${kind==="num"?"number":"text"}" ${kind==="num"?'step="any"':""} value="${esc(v)}" style="${st}">`;
+    else ctl=`<input data-rkey="${esc(k)}" data-rkind="${kind}" type="${kind==="num"?"number":(k==="date"&&/^(\d{4}-\d{2}-\d{2})?$/.test(String(v))?"date":"text")}" ${kind==="num"?'step="any"':""} value="${esc(v)}" style="${st}">`;
     return `<label class="nsf-rec-f" style="display:block;margin:14px 0 0;font-weight:700">${esc(label)}${ctl}</label>`;
   }
   document.getElementById("nsfRecModal")?.remove();
@@ -3319,7 +3347,13 @@ async function approveEditedInternshipForm(id){
    alert('Edited form approve हो गया है। अब PDF डाउनलोड कर सकते हैं।');
  }catch(e){alert('Approval नहीं हुआ: '+e.message);}
 }
-async function appendInternshipDocuments(out,documents){const {PDFDocument,rgb,StandardFonts}=window.PDFLib;const font=await out.embedFont(StandardFonts.HelveticaBold);for(const doc of documents){if(!doc||!doc.dataUrl)continue;const raw=doc.dataUrl.split(',')[1];const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0));if(doc.type==='application/pdf'){const source=await PDFDocument.load(bytes);const pages=await out.copyPages(source,source.getPageIndices());for(const p of pages)out.addPage(p);}else{const img=doc.type==='image/png'?await out.embedPng(bytes):await out.embedJpg(bytes);const page=out.addPage([612,792]);page.drawText(doc.title,{x:42,y:748,size:16,font,color:rgb(.02,.3,.2)});const maxW=520,maxH=680,scale=Math.min(maxW/img.width,maxH/img.height);page.drawImage(img,{x:(612-img.width*scale)/2,y:40+(maxH-img.height*scale)/2,width:img.width*scale,height:img.height*scale});}}}
+function nsfB64Bytes(dataUrl){
+ const s=String(dataUrl||''),i=s.indexOf(',');if(!/^data:[^;,]+;base64,/i.test(s)||i<0)return null;
+ let b=s.slice(i+1).replace(/\s+/g,'').replace(/-/g,'+').replace(/_/g,'/');try{b=decodeURIComponent(b)}catch(_){}
+ b=b.replace(/[^A-Za-z0-9+/]/g,'');while(b.length%4)b+='=';
+ try{return Uint8Array.from(atob(b),c=>c.charCodeAt(0))}catch(_){return null}
+}
+async function appendInternshipDocuments(out,documents){const {PDFDocument,rgb,StandardFonts}=window.PDFLib;const font=await out.embedFont(StandardFonts.HelveticaBold);for(const doc of documents){if(!doc||!doc.dataUrl)continue;const bytes=nsfB64Bytes(doc.dataUrl);if(!bytes)continue;try{if(doc.type==='application/pdf'){const source=await PDFDocument.load(bytes);const pages=await out.copyPages(source,source.getPageIndices());for(const p of pages)out.addPage(p);}else{const img=doc.type==='image/png'?await out.embedPng(bytes):await out.embedJpg(bytes);const page=out.addPage([612,792]);page.drawText(doc.title,{x:42,y:748,size:16,font,color:rgb(.02,.3,.2)});const maxW=520,maxH=680,scale=Math.min(maxW/img.width,maxH/img.height);page.drawImage(img,{x:(612-img.width*scale)/2,y:40+(maxH-img.height*scale)/2,width:img.width*scale,height:img.height*scale});}}catch(docErr){console.warn('Skipped unreadable document',doc.title,docErr);}}}
 async function downloadSevenPageInternshipPDF(data){
   try{
     console.info('NSF Borderless Premium PDF V2 active');
@@ -3390,7 +3424,7 @@ async function downloadSevenPageInternshipPDF(data){
     const dividerY=y-94;
     page.drawLine({start:{x:margin,y:dividerY},end:{x:W-margin,y:dividerY},thickness:1.2,color:green});
     // Student-uploaded image/signature previews, if supplied. NGO seal/signature space intentionally left blank.
-    async function embedDataImage(dataUrl){if(!dataUrl||!String(dataUrl).startsWith('data:image/'))return null;const bytes=Uint8Array.from(atob(String(dataUrl).split(',')[1]),c=>c.charCodeAt(0));return String(dataUrl).startsWith('data:image/png')?await out.embedPng(bytes):await out.embedJpg(bytes);}
+    async function embedDataImage(dataUrl){if(!dataUrl||!String(dataUrl).startsWith('data:image/'))return null;const bytes=nsfB64Bytes(dataUrl);if(!bytes)return null;try{return String(dataUrl).startsWith('data:image/png')?await out.embedPng(bytes):await out.embedJpg(bytes);}catch(_){return null;}}
     let photo=await embedDataImage(data.studentPhoto), ssig=await embedDataImage(data.studentSignature);
     if(photo){page.drawImage(photo,{x:W-margin-68,y:H-125,width:58,height:72});page.drawText('STUDENT PHOTO',{x:W-margin-68,y:H-132,size:6.2,font:bold,color:muted});}
     const sigTop=dividerY-24;
@@ -3548,9 +3582,12 @@ async function downloadSevenPageInternshipPDF(data){
 async function downloadInternshipApplication(id){
  const original=internshipCache[id];
  if(!original){alert('Application record नहीं मिला।');return;}
- const x=original.pendingFormRevision && original.formRevisionStatus==='pending_approval'
-   ? {...original,...original.pendingFormRevision}
-   : original;
+ let full=original;
+ try{full=await api('/api/internships/'+encodeURIComponent(id)+'/full');}
+ catch(e){if(!confirm('पूरा form (documents/photo) load नहीं हो सका: '+e.message+'\n\nक्या सिर्फ़ उपलब्ध जानकारी से PDF बनाएँ?'))return;}
+ const x=full.pendingFormRevision && full.formRevisionStatus==='pending_approval'
+   ? {...full,...full.pendingFormRevision}
+   : full;
  const data={
    ...x,
    applicationDate:x.applicationDate||x.submittedAt||x.createdAt||'',
