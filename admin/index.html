@@ -1000,7 +1000,7 @@ let sacLoading=null;
 function sacLoadScript(){
   if(window.NSF_SAC)return Promise.resolve();
   if(sacLoading)return sacLoading;
-  const urls=["/admin/sac/sac-module.js?v=5",API+"/admin/sac/sac-module.js?v=5"];
+  const urls=["/admin/sac/sac-module.js?v=6",API+"/admin/sac/sac-module.js?v=6"];
   function tryLoad(i){
     return new Promise(function(res,rej){
       if(i>=urls.length){rej(new Error("AK-SAC module file could not be loaded. Check that admin/sac/sac-module.js is uploaded on the server (tried: "+urls.join(" , ")+")."));return}
@@ -3193,6 +3193,48 @@ function refreshInternshipCard(id){
  const fresh=holder.firstElementChild;if(!fresh)return false;
  old.replaceWith(fresh);return true;
 }
+function nsfShrinkPhoto(file){
+ return new Promise((res,rej)=>{
+  if(!file||!/^image\/(png|jpe?g|webp)$/i.test(file.type))return rej(new Error('केवल PNG, JPG या WEBP photo चुनें।'));
+  const fr=new FileReader();fr.onerror=()=>rej(new Error('Photo पढ़ी नहीं जा सकी।'));
+  fr.onload=()=>{const im=new Image();im.onerror=()=>rej(new Error('Photo खुल नहीं सकी।'));
+   im.onload=()=>{let max=720,q=.9,out='';
+    for(let i=0;i<8;i++){const r=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);
+     const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);
+     if(out.length<=300000)break;max*=.82;q=Math.max(.6,q-.06);}
+    out.length<=380000?res(out):rej(new Error('Photo बहुत बड़ी है।'));};
+   im.src=fr.result;};
+  fr.readAsDataURL(file);
+ });
+}
+function editInternshipPhoto(id){
+ const x=internshipCache[id];if(!x){alert('Application record नहीं मिला।');return;}
+ const old=document.getElementById('internshipPhotoModal');if(old)old.remove();
+ const cur=internshipPhotoValue(x);let fresh='';
+ document.body.insertAdjacentHTML('beforeend',`<div class="modal" id="internshipPhotoModal"><div class="modalbox" style="max-width:520px"><div class="row"><div><h2>📷 Student Photo बदलें</h2><p class="small">गलत photo आई हो तो नई photo चुनें। Save करते ही यही photo ID Card और Certificate में लगेगी।</p></div><button type="button" id="ipClose">Close</button></div>
+  <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin:12px 0">
+   <div><div class="small">अभी की photo</div><img id="ipOld" alt="" style="width:110px;height:136px;object-fit:cover;border-radius:12px;border:2px solid #d9a441;background:#f4f7fb"></div>
+   <div><div class="small">नई photo</div><img id="ipNew" alt="" style="width:110px;height:136px;object-fit:cover;border-radius:12px;border:2px dashed #9fb3c8;background:#f4f7fb"></div></div>
+  <input type="file" id="ipFile" accept="image/png,image/jpeg,image/webp" style="display:block;margin:8px 0">
+  <div id="ipMsg" class="small" style="min-height:22px"></div>
+  <div style="display:flex;gap:10px;margin-top:10px"><button type="button" id="ipSave" disabled>💾 Save Photo</button><button type="button" id="ipCancel">Cancel</button></div></div></div>`);
+ const $=i=>document.getElementById(i),close=()=>{const m=$('internshipPhotoModal');if(m)m.remove()};
+ $('ipClose').onclick=close;$('ipCancel').onclick=close;
+ if(cur)$('ipOld').src=cur;else loadInternshipPhoto(id).then(p=>{if(p&&$('ipOld'))$('ipOld').src=p}).catch(()=>{});
+ $('ipFile').onchange=async()=>{
+  fresh='';$('ipSave').disabled=true;$('ipMsg').textContent='Photo तैयार हो रही है...';
+  try{fresh=await nsfShrinkPhoto($('ipFile').files[0]);$('ipNew').src=fresh;$('ipMsg').textContent='Preview देखकर Save दबाएँ।';$('ipSave').disabled=false;}
+  catch(e){$('ipMsg').textContent=e.message;}
+ };
+ $('ipSave').onclick=async()=>{
+  if(!fresh)return;$('ipSave').disabled=true;$('ipMsg').textContent='Saving...';
+  try{
+   await api('/api/internships/'+id+'/photo',{method:'PUT',body:JSON.stringify({photo:fresh})});
+   const rec=internshipCache[id]||x;rec.studentPhoto=fresh;internshipCache[id]=rec;internshipPhotoRequestCache.delete(String(id));
+   close();refreshInternshipCard(id);
+  }catch(e){$('ipMsg').textContent='Save नहीं हुआ: '+e.message;$('ipSave').disabled=false;}
+ };
+}
 function internshipCard(x){
  const status=String(x.status||'pending').toLowerCase(),cls=['pending','active','rejected','revoked'].includes(status)?status:'pending';
  const revisionPending=Boolean(x.pendingFormRevision && x.formRevisionStatus==='pending_approval');
@@ -3218,7 +3260,7 @@ function internshipCard(x){
  </div>`;
  const interests=Array.isArray(x.interests)?x.interests.join(', '):(x.interests||'-');
  const studentPhoto=internshipPhotoValue(x);
- const photoMarkup=studentPhoto?`<div style="display:flex;align-items:center;gap:14px;margin:10px 0 14px"><img src="${esc(studentPhoto)}" alt="Student Photo" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.textContent='Photo load नहीं हुई — uploaded photo URL जाँचें';" style="width:92px;height:112px;object-fit:cover;border-radius:12px;border:2px solid #d9a441;background:#f4f7fb"><span class="small">Student Photo</span></div>`:`<div class="small" style="margin:10px 0">Student Photo: form record में photo URL/data उपलब्ध नहीं है।</div>`;
+ const photoMarkup=studentPhoto?`<div style="display:flex;align-items:center;gap:14px;margin:10px 0 14px"><img src="${esc(studentPhoto)}" alt="Student Photo" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.textContent='Photo load नहीं हुई — uploaded photo URL जाँचें';" style="width:92px;height:112px;object-fit:cover;border-radius:12px;border:2px solid #d9a441;background:#f4f7fb"><div><span class="small">Student Photo</span><br><button type="button" class="wf-edit" style="margin-top:6px" onclick="editInternshipPhoto(${Number(x.id)})">✏️ Edit Photo</button></div></div>`:`<div class="small" style="margin:10px 0">Student Photo: form record में photo उपलब्ध नहीं है। <button type="button" class="wf-edit" onclick="editInternshipPhoto(${Number(x.id)})">📷 Upload Photo</button></div>`;
  return `<div class="item internship-workflow-card" data-internship-id="${Number(x.id)}">
   <div class="row"><div><h3 style="margin:0 0 6px">${esc(x.studentName||x.name||'Student')}</h3><span class="status ${cls}">${esc(status.toUpperCase())}</span></div><span class="status ${hasApprovedProject?'active':'pending'}">PROJECT ${hasApprovedProject?'APPROVED':'PENDING'}</span></div>
   ${photoMarkup}
