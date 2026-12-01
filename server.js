@@ -2110,6 +2110,21 @@ app.post('/api/secretary/records', requireAdmin, async (req,res) => {
   } catch(error) { console.error('SECRETARY RECORD SAVE ERROR:',error); return res.status(500).json({error:'Secretariat record could not be saved.'}); }
 });
 
+app.put('/api/secretary/records/:id', requireAdmin, async (req,res) => {
+  try {
+    await secretaryTableReady;
+    if(!/^\d+$/.test(String(req.params.id))) return res.status(400).json({error:'Invalid record.'});
+    const body=req.body||{}, title=String(body.title||'').trim().slice(0,180), content=String(body.content||'').trim().slice(0,12000);
+    const status=['draft','pending','in_progress','completed'].includes(String(body.status||''))?String(body.status):null;
+    if(!title||!content||!status) return res.status(400).json({error:'Title, description and a valid status are required.'});
+    const cur=await pool.query('SELECT data FROM nsf_secretary_records WHERE id=$1',[req.params.id]);
+    if(!cur.rows.length) return res.status(404).json({error:'Record not found.'});
+    const data=Object.assign({}, cur.rows[0].data||{}, {title,content,date:String(body.date||'').slice(0,10),location:String(body.location||'').trim().slice(0,220)});
+    const r=await pool.query('UPDATE nsf_secretary_records SET data=$2::jsonb,status=$3,updated_at=NOW() WHERE id=$1 RETURNING id,category,data,status,created_at,updated_at',[req.params.id,JSON.stringify(data),status]);
+    const x=r.rows[0]; return res.json({id:x.id,category:x.category,...(x.data||{}),status:x.status,createdAt:x.created_at,updatedAt:x.updated_at});
+  } catch(error) { console.error('SECRETARY RECORD UPDATE ERROR:',error); return res.status(500).json({error:'Secretariat record could not be updated.'}); }
+});
+
 app.post('/api/secretary/member-requests', requireAdmin, async (req,res) => {
   try {
     await secretaryTableReady;
@@ -4693,7 +4708,8 @@ app.post('/api/donations/create-order', publicFormLimiter, async(req,res)=>{
   try{
    const panIn=String(req.body.pan||'').trim().toUpperCase(), addrIn=String(req.body.address||'').trim().slice(0,250);
    const panOk=/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panIn)?panIn:null;
-   if(panOk||addrIn) await pool.query('UPDATE donations SET donor_pan=$2,donor_address=$3 WHERE order_id=$1',[orderId,panOk,addrIn||null]);
+   const wallIn=req.body.wall===true||req.body.wall==='true';
+   if(panOk||addrIn||wallIn) await pool.query('UPDATE donations SET donor_pan=$2,donor_address=$3,show_on_wall=$4 WHERE order_id=$1',[orderId,panOk,addrIn||null,wallIn]);
   }catch(extraErr){ console.error('DONATION EXTRA FIELDS (non-fatal):',extraErr.message); }
   const created=await cashfreeRequest(`${CASHFREE_BASE}/orders`,{method:'POST',body:JSON.stringify({order_id:orderId,order_amount:amount,order_currency:'INR',customer_details:{customer_id:customerId,customer_name:name,customer_email:email||undefined,customer_phone:phone},order_meta:{return_url:`${DONATION_SITE_URL}/?order_id={order_id}#donate`,notify_url:`${PUBLIC_BASE_URL}/api/donations/webhook`},order_note:'Donation to Nisha Seva Foundation'})});
   res.json({ok:true,orderId,paymentSessionId:created.payment_session_id,mode:CASHFREE_MODE});
@@ -5253,6 +5269,25 @@ app.post('/api/finance/income', financeSession, async (req,res) => {
   } catch(e) { console.error('FINANCE INCOME CREATE ERROR:',e); return res.status(500).json({error:'Income record could not be saved.'}); }
 });
 
+app.put('/api/finance/income/:id', financeSession, async (req,res) => {
+  try {
+    await financeTablesReady;
+    if(!/^\d+$/.test(String(req.params.id))) return res.status(400).json({error:'Invalid income record.'});
+    const b=req.body||{}, amount=financeAmount(b.amount), date=financeDate(b.incomeDate);
+    const payer=String(b.payerName||'').trim().slice(0,140), category=String(b.category||'').trim().slice(0,60);
+    const modes=['CASH','BANK_TRANSFER','UPI','CHEQUE','OTHER'];
+    if(!amount||!date||payer.length<2||!category||!modes.includes(b.paymentMode)) return res.status(400).json({error:'Valid payer, category, amount, date and payment mode are required.'});
+    if(b.accountId && !/^\d+$/.test(String(b.accountId))) return res.status(400).json({error:'Invalid account.'});
+    if(b.accountId) { const account=(await pool.query('SELECT id FROM nsf_finance_accounts WHERE id=$1 AND active=true',[b.accountId])).rows[0]; if(!account) return res.status(400).json({error:'Selected finance account is inactive or unavailable.'}); }
+    const before=(await pool.query('SELECT payer_name,category,amount,income_date,payment_mode,account_id,reference_no,notes FROM nsf_finance_income WHERE id=$1',[req.params.id])).rows[0];
+    if(!before) return res.status(404).json({error:'Income record not found.'});
+    const r=await pool.query(`UPDATE nsf_finance_income SET payer_name=$2,category=$3,amount=$4,income_date=$5,payment_mode=$6,account_id=$7,reference_no=$8,notes=$9 WHERE id=$1 RETURNING *`,
+      [req.params.id,payer,category,amount,date,b.paymentMode,b.accountId||null,String(b.referenceNo||'').slice(0,120)||null,String(b.notes||'').slice(0,2000)||null]);
+    await financeAudit(req,'INCOME_UPDATED','income',req.params.id,{before,after:{payer,category,amount,date,paymentMode:b.paymentMode}});
+    return res.json({income:r.rows[0]});
+  } catch(e) { console.error('FINANCE INCOME UPDATE ERROR:',e); return res.status(500).json({error:'Income record could not be updated.'}); }
+});
+
 app.get('/api/finance/income/:id/receipt', financeSession, async (req,res) => {
   try {
     await financeTablesReady;
@@ -5319,6 +5354,26 @@ app.post('/api/finance/expenses', financeSession, async (req,res) => {
     await financeAudit(req,'EXPENSE_SUBMITTED','expense',r.rows[0].id,{amount,expenseNo});
     return res.status(201).json({expense:r.rows[0]});
   } catch(e) { console.error('FINANCE EXPENSE CREATE ERROR:',e); return res.status(500).json({error:'Expense request could not be saved.'}); }
+});
+
+app.put('/api/finance/expenses/:id', financeSession, async (req,res) => {
+  try {
+    await financeTablesReady;
+    if(!/^\d+$/.test(String(req.params.id))) return res.status(400).json({error:'Invalid expense.'});
+    const b=req.body||{}, amount=financeAmount(b.amount), date=financeDate(b.expenseDate);
+    const vendor=String(b.vendorName||'').trim().slice(0,140), category=String(b.category||'').trim().slice(0,60), desc=String(b.description||'').trim().slice(0,3000);
+    if(!amount||!date||vendor.length<2||!category||desc.length<4) return res.status(400).json({error:'Vendor, category, description, valid amount and date are required.'});
+    if(b.accountId && !/^\d+$/.test(String(b.accountId))) return res.status(400).json({error:'Invalid finance account.'});
+    if(b.accountId) { const account=(await pool.query('SELECT id FROM nsf_finance_accounts WHERE id=$1 AND active=true',[b.accountId])).rows[0]; if(!account) return res.status(400).json({error:'Selected finance account is inactive or unavailable.'}); }
+    const before=(await pool.query('SELECT vendor_name,category,amount,expense_date,description,account_id,status FROM nsf_finance_expenses WHERE id=$1',[req.params.id])).rows[0];
+    if(!before) return res.status(404).json({error:'Expense not found.'});
+    if(before.status!=='PENDING') return res.status(409).json({error:'Only a pending expense can be edited. Approved, rejected or paid expenses are locked for audit.'});
+    const r=await pool.query(`UPDATE nsf_finance_expenses SET vendor_name=$2,category=$3,amount=$4,expense_date=$5,description=$6,account_id=$7,updated_at=NOW() WHERE id=$1 AND status='PENDING' RETURNING *`,
+      [req.params.id,vendor,category,amount,date,desc,b.accountId||null]);
+    if(!r.rows.length) return res.status(409).json({error:'Expense is no longer pending.'});
+    await financeAudit(req,'EXPENSE_UPDATED','expense',req.params.id,{before,after:{vendor,category,amount,date}});
+    return res.json({expense:r.rows[0]});
+  } catch(e) { console.error('FINANCE EXPENSE UPDATE ERROR:',e); return res.status(500).json({error:'Expense could not be updated.'}); }
 });
 
 app.post('/api/finance/expenses/:id/decision', financeSession, financeAdmin, async (req,res) => {
