@@ -2241,6 +2241,31 @@ app.put('/api/internships/:id', requireAdmin, async (req, res) => {
   }
 });
 
+app.put('/api/internships/:id/photo', requireAdmin, async (req, res) => {
+  try {
+    await internshipTableReady;
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid internship application ID' });
+    const photo = typeof req.body?.photo === 'string' ? req.body.photo.trim() : '';
+    if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(photo)) {
+      return res.status(400).json({ error: 'Photo PNG, JPG या WEBP format में होनी चाहिए।' });
+    }
+    if (photo.length > 400000) return res.status(413).json({ error: 'Photo बहुत बड़ी है। कृपया छोटी photo चुनें।' });
+    const found = await pool.query('SELECT data FROM internships WHERE id = $1 LIMIT 1', [id]);
+    if (!found.rows.length) return res.status(404).json({ error: 'Internship application not found' });
+    const data = { ...(found.rows[0].data || {}) };
+    for (const k of ['studentPhotoUrl', 'photoUrl', 'photoDataUrl', 'passportPhoto', 'profilePhoto', 'profileImage', 'uploadedPhoto', 'photo', 'imageUrl', 'image', 'picture', 'studentImage', 'student_photo', 'student_photo_url', 'profile_picture']) delete data[k];
+    data.studentPhoto = photo;
+    data.photoUpdatedAt = new Date().toISOString();
+    data.photoUpdatedBy = req.userRole || 'admin';
+    await pool.query('UPDATE internships SET data = $1::jsonb WHERE id = $2', [JSON.stringify(data), id]);
+    return res.json({ ok: true, id, photo });
+  } catch (error) {
+    console.error('PUT /api/internships/:id/photo:', error);
+    return res.status(500).json({ error: 'Photo save नहीं हो सकी।' });
+  }
+});
+
 app.post('/api/internships/:id/approve-edit', requireAdmin, async (req, res) => {
   try {
     await internshipTableReady;
