@@ -1944,6 +1944,22 @@ app.get('/api/internships/:id/photo', requireAdmin, async (req, res) => {
   }
 });
 
+// Full single record (with documents/photo/signatures) for the PDF download. The list view is summary-only.
+app.get('/api/internships/:id/full', requireAdmin, async (req, res) => {
+  try {
+    await internshipTableReady;
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid application ID.' });
+    const result = await pool.query('SELECT id, data, created_at FROM internships WHERE id=$1 LIMIT 1', [id]);
+    if (!result.rows.length) return res.status(404).json({ error: 'Application not found.' });
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ id: result.rows[0].id, ...(result.rows[0].data || {}), submittedAt: result.rows[0].created_at });
+  } catch (error) {
+    console.error('GET /api/internships/:id/full:', error);
+    return res.status(500).json({ error: 'Full application could not be loaded.' });
+  }
+});
+
 // Public QR verification for every submitted internship application.
 // Only deliberately selected basic fields are returned; no contact details or documents.
 app.get('/api/student/verify/:publicId', publicFormLimiter, async (req, res) => {
