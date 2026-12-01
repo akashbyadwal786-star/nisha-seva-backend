@@ -39,7 +39,15 @@ const DEFAULT_TRANSPARENCY = {
     { label: 'स्वयंसेवक / Volunteers', value: '' },
     { label: 'आयोजित कार्यक्रम / Events held', value: '' }
   ],
-  beneficiaries: 'Children and students (education), women, elderly people and underprivileged families served by the Foundation.'
+  beneficiaries: 'Children and students (education), women, elderly people and underprivileged families served by the Foundation.',
+  goal: { title: '', target: 0, since: '' },
+  packages: [
+    { amount: 251, label: 'एक छोटा सहयोग / A small step' },
+    { amount: 501, label: 'किसी ज़रूरतमंद का साथ / Stand with someone' },
+    { amount: 1100, label: 'एक परिवार की मदद / Help a family' },
+    { amount: 2100, label: 'बड़ा बदलाव / Make a bigger difference' },
+    { amount: 5100, label: 'संस्था के साथ भागीदार / Partner in our work' }
+  ]
 };
 
 function clean(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 200); }
@@ -87,7 +95,7 @@ module.exports = function registerGrowth(opts) {
         purpose VARCHAR(120), status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE', next_due DATE NOT NULL, last_paid DATE, cycles_paid INT NOT NULL DEFAULT 0,
         last_reminded DATE, reminder_count INT NOT NULL DEFAULT 0, reminder_status VARCHAR(30) NOT NULL DEFAULT 'NONE',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-      for (const col of ['donor_pan VARCHAR(10)', 'donor_address TEXT', 'purpose VARCHAR(120)', 'pledge_id BIGINT', "wa_status VARCHAR(30) NOT NULL DEFAULT 'NOT_SENT'", 'wa_error TEXT']) {
+      for (const col of ['donor_pan VARCHAR(10)', 'donor_address TEXT', 'purpose VARCHAR(120)', 'pledge_id BIGINT', "wa_status VARCHAR(30) NOT NULL DEFAULT 'NOT_SENT'", 'wa_error TEXT', 'show_on_wall BOOLEAN NOT NULL DEFAULT FALSE']) {
         await pool.query(`ALTER TABLE donations ADD COLUMN IF NOT EXISTS ${col}`);
       }
     } catch (e) { console.error('GROWTH INIT ERROR', e); throw e; }
@@ -185,7 +193,7 @@ module.exports = function registerGrowth(opts) {
   <div class="ln"><label>By Cash/Cheque/Online/Ref No.</label><span>Online (Cashfree) · ${esc(d.cf_payment_id || d.order_id)}</span></div>
   <div class="ln"><label>On A/c of</label><span>${esc(d.purpose || 'General donation')}</span></div>
   <div class="row2"><div><div class="rs"><b>Rs.</b><i>${esc(amtTxt)}/-</i></div><span class="paid">PAID ✓</span></div>
-   <div class="sig"><b>FOR : NISHA SEVA FOUNDATION</b><hr>Authorised Signatory<br><small style="color:#5b6b80">Computer-generated receipt, valid with order ID ${esc(d.order_id)}</small></div></div>
+   <div class="sig"><b>FOR : NISHA SEVA FOUNDATION</b><hr>Authorised Signatory<br><small style="color:#5b6b80">Computer-generated receipt, valid with order ID ${esc(d.order_id)}<br>Verify this receipt: ${esc(DONATION_SITE_URL)}/?verify=${esc(d.receipt_no)}#verify</small></div></div>
   <div class="box" style="margin:12px 0 10px"><h3>80G / 12A विवरण · Tax Exemption Details</h3>
    Donation exempt from Income Tax under Sec 80G of the Income Tax Act, 1961 vide letter No <b>${esc(REG.reg80g.urn)}</b> Dated <b>${esc(REG.reg80g.date)}</b> of the Director of Income Tax (Exemption), Delhi. PAN: <b>${esc(REG.pan)}</b><br>
    80G: ${esc(REG.reg80g.status)} (${esc(REG.reg80g.ay)}) · 12A: URN <b>${esc(REG.reg12a.urn)}</b>, ${esc(REG.reg12a.status)} dated ${esc(REG.reg12a.date)} (${esc(REG.reg12a.ay)}).</div>
@@ -203,7 +211,11 @@ module.exports = function registerGrowth(opts) {
   async function kvGet(k) { await ready; const r = await pool.query('SELECT v FROM nsf_kv WHERE k=$1', [k]); return r.rows[0] ? r.rows[0].v : null; }
   async function kvSet(k, v) { await ready; await pool.query('INSERT INTO nsf_kv(k,v,updated_at) VALUES($1,$2::jsonb,NOW()) ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v,updated_at=NOW()', [k, JSON.stringify(v)]); }
   function sanitizeTransparency(b) {
-    const out = { intro: clean(b.intro, 400) || DEFAULT_TRANSPARENCY.intro, beneficiaries: clean(b.beneficiaries, 400) || DEFAULT_TRANSPARENCY.beneficiaries, documents: [], fundUse: [], impact: [] };
+    const out = { intro: clean(b.intro, 400) || DEFAULT_TRANSPARENCY.intro, beneficiaries: clean(b.beneficiaries, 400) || DEFAULT_TRANSPARENCY.beneficiaries, documents: [], fundUse: [], impact: [], packages: [], goal: { title: '', target: 0, since: '' } };
+    const g = b.goal || {}; const tg = Math.round(Number(g.target) || 0);
+    out.goal = { title: clean(g.title, 140), target: tg >= 0 && tg <= 1e9 ? tg : 0, since: /^\d{4}-\d{2}-\d{2}$/.test(String(g.since || '')) ? String(g.since) : '' };
+    (Array.isArray(b.packages) ? b.packages : []).slice(0, 8).forEach((x) => { const a = Math.round(Number(x && x.amount)); if (a >= 1 && a <= 1000000) out.packages.push({ amount: a, label: clean(x.label, 120) }); });
+    if (!out.packages.length) out.packages = DEFAULT_TRANSPARENCY.packages.slice();
     (Array.isArray(b.documents) ? b.documents : []).slice(0, 40).forEach((x) => {
       const url = String((x && x.url) || '').trim();
       if (!/^(https:\/\/|\/)/i.test(url) || url.length > 800) return;
@@ -222,6 +234,9 @@ module.exports = function registerGrowth(opts) {
         const d = await pool.query("SELECT COALESCE(SUM(amount),0)::numeric(14,2) AS total, COUNT(*)::int AS n, COUNT(DISTINCT donor_phone)::int AS donors FROM donations WHERE payment_status='PAID'");
         const p = await pool.query("SELECT COUNT(*)::int AS n FROM donor_pledges WHERE status='ACTIVE'");
         live = { donationsTotal: Number(d.rows[0].total), donationsCount: d.rows[0].n, donors: d.rows[0].donors, monthlyDonors: p.rows[0].n };
+        const gs = t.goal && /^\d{4}-\d{2}-\d{2}$/.test(t.goal.since || '') ? t.goal.since : '1970-01-01';
+        const gr = await pool.query("SELECT COALESCE(SUM(amount),0)::numeric(14,2) AS total FROM donations WHERE payment_status='PAID' AND COALESCE(payment_time,created_at) >= $1::date", [gs]);
+        live.goalRaised = Number(gr.rows[0].total);
       } catch (e) { live = {}; }
       res.set('Cache-Control', 'public, max-age=120').json({ registration: REG, content: t, live });
     } catch (e) { console.error('TRANSPARENCY ERROR', e); res.status(500).json({ error: 'Transparency data is temporarily unavailable.' }); }
@@ -236,6 +251,33 @@ module.exports = function registerGrowth(opts) {
       const clean_ = sanitizeTransparency(req.body || {});
       await kvSet('transparency', clean_); res.json({ ok: true, content: clean_ });
     } catch (e) { console.error('TRANSPARENCY SAVE ERROR', e); res.status(500).json({ error: 'Could not save.' }); }
+  });
+
+  /* ---------------- receipt verification + donor wall ---------------- */
+  function maskName(n) {
+    const parts = clean(n, 120).split(' ').filter(Boolean);
+    if (!parts.length) return '—';
+    const first = parts[0], last = parts.length > 1 ? parts[parts.length - 1] : '';
+    const mf = first.length <= 2 ? first[0] + '*' : first.slice(0, 2) + '*'.repeat(Math.min(first.length - 2, 5));
+    return last ? `${mf} ${last[0].toUpperCase()}.` : mf;
+  }
+  app.get('/api/public/verify-receipt/:no', publicFormLimiter, async (req, res) => {
+    try {
+      await ready;
+      const no = String(req.params.no || '').trim().toUpperCase();
+      if (!/^NSF-\d{4}-[A-F0-9]{8}$/.test(no)) return res.status(400).json({ valid: false, error: 'Receipt number format looks wrong. Example: NSF-2026-AB12CD34' });
+      const r = await pool.query("SELECT donor_name,amount,purpose,COALESCE(payment_time,created_at) AS paid_at,payment_status FROM donations WHERE receipt_no=$1 LIMIT 1", [no]);
+      if (!r.rows.length || r.rows[0].payment_status !== 'PAID') return res.set('Cache-Control', 'no-store').json({ valid: false });
+      const x = r.rows[0];
+      res.set('Cache-Control', 'no-store').json({ valid: true, receiptNo: no, donor: maskName(x.donor_name), amount: Number(x.amount), purpose: x.purpose || 'Donation', date: fmtDate(x.paid_at), issuedBy: REG.name, pan: REG.pan });
+    } catch (e) { console.error('VERIFY RECEIPT ERROR', e); res.status(500).json({ valid: false, error: 'Verification is temporarily unavailable.' }); }
+  });
+  app.get('/api/public/donor-wall', async (req, res) => {
+    try {
+      await ready;
+      const r = await pool.query("SELECT donor_name,COALESCE(payment_time,created_at) AS paid_at FROM donations WHERE payment_status='PAID' AND show_on_wall=TRUE ORDER BY COALESCE(payment_time,created_at) DESC LIMIT 40");
+      res.set('Cache-Control', 'public, max-age=120').json({ donors: r.rows.map((x) => ({ name: clean(x.donor_name, 60), date: fmtDate(x.paid_at) })) });
+    } catch (e) { res.json({ donors: [] }); }
   });
 
   /* ---------------- monthly pledges ---------------- */
