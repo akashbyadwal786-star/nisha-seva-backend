@@ -13,10 +13,18 @@ const rateLimit = require('express-rate-limit');
 const {
   readDB,
   readCollection,
-  writeDB,
+  writeDB: rawWriteDB,
   nextId,
   pool
 } = require('./db');
+const nsfStability = require('./nsf-stability');
+
+// Every successful write of the shared JSON document also drops the in-memory public cache.
+async function writeDB(data) {
+  const result = await rawWriteDB(data);
+  if (global.nsfMemoClear) global.nsfMemoClear();
+  return result;
+}
 
 const {
   createClient
@@ -61,6 +69,9 @@ const app = express();
 // express-rate-limit can read the forwarded client IP without trusting arbitrary
 // client-supplied proxy chains. Keep this before all rate-limit middleware.
 app.set('trust proxy', 1);
+
+// 25 s deadline per API request: clean retryable JSON 503 instead of a gateway 504.
+nsfStability.guard(app, pool);
 
 // Tiny in-memory cache for public pages (stale-while-revalidate + de-duplicated refresh).
 // Slow hosted-DB round trips are paid once per TTL instead of once per visitor.
@@ -770,7 +781,8 @@ function crudRoutes(name) {
 
       try {
 
-        let items = await readCollection(name);
+        // public pages are served from a short in-memory cache (cleared on every admin save)
+        let items = await (global.nsfMemo ? global.nsfMemo('coll:' + name, 20000, () => readCollection(name)) : readCollection(name));
 
 
         /*
@@ -1766,15 +1778,20 @@ function submissionRoutes(
           // contain base64 photos/signatures. Full mode remains available and bounded.
           const queryStarted = process.hrtime.bigint();
           let result;
-          if (summaryOnly && name === 'internships') {
-            result = await pool.query(
-              `SELECT id, created_at, data
-               FROM nsf_internship_list_cache
-               ORDER BY created_at DESC, id DESC
-               LIMIT $1 OFFSET $2`,
-              [listLimit, listOffset]
-            );
-          } else {
+          if (summaryOnly && name === 'internships' && nsfStability.state.internship) {
+            try {
+              result = await pool.query(
+                `SELECT id, created_at, data
+                 FROM nsf_internship_list_cache
+                 ORDER BY created_at DESC, id DESC
+                 LIMIT $1 OFFSET $2`,
+                [listLimit, listOffset]
+              );
+            } catch (sidecarError) {
+              if (sidecarError && sidecarError.code === '42P01') nsfStability.state.internship = false; else throw sidecarError;
+            }
+          }
+          if (!result) {
             const pagingSql = boundedInternshipList ? ' LIMIT $1 OFFSET $2' : '';
             const sql = summaryOnly
               ? `SELECT id, created_at,
@@ -4052,13 +4069,22 @@ app.get('/api/projectSubmissions', requireAdmin, async (req, res) => {
     const offset = Math.min(1000000, Math.max(0, Number.isFinite(parsedOffset) ? parsedOffset : 0));
     const projectCacheKey = `project-summary:${limit}:${offset}`;
     const loadProjectRows = async () => {
-      const sql = summaryOnly
-        ? `SELECT id, created_at, data
+      const sidecarSql = `SELECT id, created_at, data
            FROM nsf_project_submission_list_cache
-           ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2`
+           ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2`;
+      const sql = summaryOnly
+        ? (nsfStability.state.project ? sidecarSql : nsfStability.PROJECT_SUMMARY_SQL)
         : 'SELECT id, data, created_at FROM project_submissions ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2';
       const queryStarted = process.hrtime.bigint();
-      const result = await pool.query(sql, [limit, offset]);
+      let result;
+      try {
+        result = await pool.query(sql, [limit, offset]);
+      } catch (sidecarError) {
+        if (summaryOnly && sql === sidecarSql && sidecarError && sidecarError.code === '42P01') {
+          nsfStability.state.project = false;
+          result = await pool.query(nsfStability.PROJECT_SUMMARY_SQL, [limit, offset]);
+        } else throw sidecarError;
+      }
       const queryMs = Number(process.hrtime.bigint() - queryStarted) / 1e6;
       const rows = result.rows.map(row => ({
         id: row.id,
@@ -5662,6 +5688,9 @@ app.get('/api/admin/jansamadhan/:id/timeline',requireAdmin,async(req,res)=>{
 
 process.on('uncaughtException', (e) => { console.error('UNCAUGHT', e); if (global.nsfPanels) global.nsfPanels.logError('process', '', '', '', 500, 'uncaughtException: ' + (e && e.message)); });
 process.on('unhandledRejection', (e) => { console.error('UNHANDLED REJECTION', e); if (global.nsfPanels) global.nsfPanels.logError('process', '', '', '', 500, 'unhandledRejection: ' + (e && e.message ? e.message : e)); });
+
+// Make sure the compact list tables behind the admin lists exist, are in sync and back-filled.
+nsfStability.setupListSidecars(pool, Promise.all([internshipTableReady, projectSubmissionTableReady]));
 
 const server = app.listen(PORT, () => {
   console.log('======================================');
