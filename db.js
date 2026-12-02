@@ -9,13 +9,15 @@ if (!process.env.DATABASE_URL) {
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   // Keep the pool deliberately small for Supabase Session Pooler.
-  max: Math.min(5, Math.max(1, Number.parseInt(process.env.PGPOOL_MAX || '3', 10) || 3)),
+  max: Math.min(8, Math.max(1, Number.parseInt(process.env.PGPOOL_MAX || '5', 10) || 5)),
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
   // Bound slow statements and abandoned transactions so a stalled request
   // cannot occupy one of the few available pool connections indefinitely.
-  statement_timeout: 60000,
-  query_timeout: 75000,
+  // Hostinger's proxy answers with a 504 after roughly 30-60 s, so a query that
+  // is still running after 20 s is already useless: stop it and free the connection.
+  statement_timeout: Number.parseInt(process.env.PG_STATEMENT_TIMEOUT_MS || '20000', 10) || 20000,
+  query_timeout: Number.parseInt(process.env.PG_QUERY_TIMEOUT_MS || '24000', 10) || 24000,
   idle_in_transaction_session_timeout: 15000,
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000,
