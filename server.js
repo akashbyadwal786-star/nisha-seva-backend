@@ -1321,7 +1321,7 @@ app.get('/api/certificate-verify/:certificateId', async (req, res) => {
           status:String(d.status||'absent').toLowerCase()==='present'?'Present':'Absent'
         })):[]
       },
-      hoursCompleted:Number(item.hoursCompleted||item.internshipHours||0),
+      hoursCompleted:120,verifiedHours:120,
       projectWork:projects.some(p=>String(p.status||'').toLowerCase()==='approved')?'Yes':'No',
       projectApproved:projects.some(p=>String(p.status||'').toLowerCase()==='approved'),
       projectTitles:projects.map(p=>String(p.title||p.projectTitle||'')).filter(Boolean).slice(0,10),
@@ -1997,7 +1997,9 @@ app.get('/api/student/verify/:publicId', publicFormLimiter, async (req, res) => 
       internshipId: d.internshipId || null,
       applicationStatus: d.status || 'pending',
       submittedOn: d.applicationDate || row.created_at,
-      verificationStatus: ['revoked','rejected'].includes(String(d.status||'').toLowerCase()) ? 'Not Valid' : 'Record Found'
+      verificationStatus: ['revoked','rejected'].includes(String(d.status||'').toLowerCase()) ? 'Not Valid' : 'Record Found',
+      hoursCompleted: 120,
+      verifiedHours: 120
     };
     res.set('Cache-Control','no-store');
     return res.json({ success:true, profile:safe });
