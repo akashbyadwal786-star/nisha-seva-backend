@@ -689,7 +689,9 @@ const tabs = [
   ["financeAudit","Finance Audit Trail"],
   ["akmsm","AKM-SM Overview"],
   ["transparency","Transparency Page"],
-  ["donationPledges","Monthly Donors"]
+  ["donationPledges","Monthly Donors"],
+  ["impactStudio","Impact Studio"],
+  ["fundraisers","Fundraiser Approvals"]
 ];
 const tabIcons={programs:"▦",events:"▣",gallery:"▧",documents:"▤",donors:"♡",volunteers:"♟",internships:"🎓",projectSubmissions:"▣",members:"♧",contactMessages:"✉",newsletter:"✉",internshipDocuments:"📎",studentPortal:"🔳",aksa:"✨",communityRequests:"🤝",jansamadhan:"🧭"};
 
@@ -1595,9 +1597,10 @@ const NSF_MENU_GROUPS=[
  {id:'site',ic:'🌐',hi:'वेबसाइट सामग्री',en:'Website Content',items:['programs','events','gallery','documents','transparency','impactStories','impactLocations','communityEvents','knowledgeLibrary','newsletter']},
  {id:'people',ic:'🤝',hi:'लोग और संदेश',en:'People & Messages',items:['contactMessages','missions','certificates']},
  {id:'edu',ic:'🎓',hi:'शिक्षा और इंटर्नशिप',en:'Education & Internship',items:['internshipDocuments','studentPortal','aksa','studentImpactSuite']},
+ {id:'impact',ic:'🌱',hi:'सेवा-प्रभाव (Impact Studio)',en:'Work updates, villages, schemes',items:['impactStudio','fundraisers']},
  {id:'sec',ic:'📋',hi:'सचिवालय',en:'Secretariat',items:['secretaryPanel','secretariatInbox']}
 ];
-const NSF_TAB_ICONS={siteSettings:"⚙",dashboard:"▣",programs:"▦",events:"📅",gallery:"▧",documents:"▤",donors:"♡",volunteers:"♟",internships:"🎓",internshipDocuments:"📄",studentPortal:"🔳",aksa:"✨",projectSubmissions:"▱",members:"♟",contactMessages:"☏",communityRequests:"🤝",jansamadhan:"🧭",newsletter:"✉",impactLocations:"🗺️",missions:"🎯",certificates:"🏅",impactStories:"✨",communityEvents:"🗓",knowledgeLibrary:"📚",studentImpactSuite:"📈",secretaryPanel:"📋",secretariatInbox:"📥",financeDashboard:"📊",financeDonations:"💚",financeIncome:"↗",financeExpenses:"↘",financeApprovals:"✓",financeLedger:"📒",financeAccounts:"🏦",financeReconcile:"⇄",financeReports:"📈",financeAudit:"🔎",akmsm:"✅",transparency:"🔍",donationPledges:"🔁"};
+const NSF_TAB_ICONS={impactStudio:"🌱",fundraisers:"🤝",siteSettings:"⚙",dashboard:"▣",programs:"▦",events:"📅",gallery:"▧",documents:"▤",donors:"♡",volunteers:"♟",internships:"🎓",internshipDocuments:"📄",studentPortal:"🔳",aksa:"✨",projectSubmissions:"▱",members:"♟",contactMessages:"☏",communityRequests:"🤝",jansamadhan:"🧭",newsletter:"✉",impactLocations:"🗺️",missions:"🎯",certificates:"🏅",impactStories:"✨",communityEvents:"🗓",knowledgeLibrary:"📚",studentImpactSuite:"📈",secretaryPanel:"📋",secretariatInbox:"📥",financeDashboard:"📊",financeDonations:"💚",financeIncome:"↗",financeExpenses:"↘",financeApprovals:"✓",financeLedger:"📒",financeAccounts:"🏦",financeReconcile:"⇄",financeReports:"📈",financeAudit:"🔎",akmsm:"✅",transparency:"🔍",donationPledges:"🔁"};
 function nsfTabBtn(tab){
   return `<button data-section="${tab[0]}" data-icon="${NSF_TAB_ICONS[tab[0]]||"◆"}" class="${tab[0]===current?"active":""}" onclick="current='${tab[0]}';render()"><span class="menu-label">${tab[1]}</span><span class="nsf-bdg" data-bdg="${tab[0]}" hidden></span></button>`;
 }
@@ -1639,7 +1642,8 @@ async function renderAkmsm(){
    ['financeApprovals','✓','खर्च अप्रूवल','Expense approvals'],
    ['communityRequests','🤝','मदद के अनुरोध','Community help desk'],
    ['jansamadhan','🧭','जनसमाधान केस','JanSamadhan cases'],
-   ['donationPledges','🔁','मासिक दानदाता - देय','Monthly donors due']
+   ['donationPledges','🔁','मासिक दानदाता - देय','Monthly donors due'],
+   ['fundraisers','🤝','फ़ंडरेज़र पेज मंज़ूरी','Fundraiser approvals']
   ];
   const it=s.items||{};
   c.innerHTML=`<div class="row"><div><h2>✅ AKM-SM PANEL</h2><div class="small">जहाँ भी आपके अप्रूवल का इंतज़ार है, वह सब यहाँ एक जगह · Everything waiting for your approval</div></div><button class="muted" onclick="nsfLoadBadges(true);renderAkmsm()">↻ Refresh</button></div>
@@ -1684,6 +1688,71 @@ async function nsfTpSave(){
   try{const r=await api('/api/admin/transparency',{method:'PUT',body:JSON.stringify(nsfTP)});window.nsfTP={...r.content};m.textContent='✅ Saved. साइट पर 2 मिनट में दिखेगा।'}
   catch(e){m.textContent='❌ '+(e.message||e)}
 }
+/* ================= Impact Studio ================= */
+window.NSF_IMP={sub:'updates'};
+async function renderImpactAdmin(sub){
+  const c=document.getElementById('content');if(sub)NSF_IMP.sub=sub;const s=NSF_IMP.sub;
+  const tabsDef=[['updates','📣 काम के अपडेट'],['villages','🗺 गाँव'],['fund','🤝 फ़ंडरेज़र'],['hours','🏅 सेवा-घंटे'],['schemes','🧭 योजनाएँ']];
+  c.innerHTML=`<div class="row"><div><h2>🌱 Impact Studio · सेवा-प्रभाव</h2><div class="small">यहाँ से साइट का "Our Work" हिस्सा, गाँव का नक्शा, योजना-खोजक, फ़ंडरेज़र और स्वयंसेवक पासपोर्ट चलता है।</div></div></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">${tabsDef.map(t=>`<button class="${t[0]===s?'primary':'muted'}" onclick="renderImpactAdmin('${t[0]}')">${t[1]}</button>`).join('')}</div><div id="impBody"><div class="small">Loading…</div></div><div id="impMsg" class="small"></div>`;
+  const b=document.getElementById('impBody'),msg=t=>{const m=document.getElementById('impMsg');if(m)m.textContent=t};window.impMsg=msg;
+  try{
+    if(s==='updates'){const d=await api('/api/admin/updates');NSF_IMP.updates=d.updates;
+      b.innerHTML=`<button class="primary" onclick="impUpdateEdit()">+ नया अपडेट</button><div class="small" style="margin:6px 0">अपडेट में दानदाताओं की रसीद संख्या जोड़ेंगे तो दानदाता को अपने डैशबोर्ड में "आपके दान से हुआ काम" दिखेगा। "WhatsApp भेजें" सिर्फ़ मासिक दानदाताओं को जाता है।</div>`+
+      (d.updates.map((x,i)=>`<div class="item"><div class="row"><div><b>${esc(x.title)}</b> <span class="status ${x.published?'active':'pending'}">${x.published?'LIVE':'HIDDEN'}</span><div class="small">${esc(x.village||'')} · ${new Date(x.created_at).toLocaleDateString('en-IN')} · रसीदें: ${(x.receipts||[]).length}</div><div class="small">${esc((x.body||'').slice(0,140))}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="muted" onclick="impUpdateEdit(${i})">✏️</button><button class="success" onclick="impBroadcast(${x.id})">💬 WhatsApp भेजें</button><button class="danger" onclick="impDel('updates',${x.id})">🗑</button></div></div></div>`).join('')||'<div class="small">अभी कोई अपडेट नहीं।</div>');
+    }else if(s==='villages'){const d=await api('/api/admin/villages');NSF_IMP.villages=d.villages;
+      b.innerHTML=`<button class="primary" onclick="impVillageEdit()">+ नया गाँव</button><div class="small" style="margin:6px 0">Latitude/Longitude Google Maps में गाँव पर लंबा दबाकर मिल जाते हैं (जैसे 27.5530, 76.6346)।</div>`+
+      (d.villages.map((x,i)=>`<div class="item"><div class="row"><div><b>${esc(x.name)}</b> <span class="status ${x.published?'active':'pending'}">${x.published?'LIVE':'HIDDEN'}</span><div class="small">${esc(x.district||'')} · ${x.families} परिवार · ${x.lat}, ${x.lng}</div></div><div style="display:flex;gap:6px"><button class="muted" onclick="impVillageEdit(${i})">✏️</button><button class="danger" onclick="impDel('villages',${x.id})">🗑</button></div></div></div>`).join('')||'<div class="small">अभी कोई गाँव नहीं।</div>');
+    }else if(s==='fund'){const d=await api('/api/admin/fundraisers');NSF_IMP.fund=d.fundraisers;
+      b.innerHTML=(d.fundraisers.map((x,i)=>`<div class="item"><div class="row"><div><b>${esc(x.title)}</b> <span class="status ${x.status==='APPROVED'?'active':x.status==='PENDING'?'pending':'rejected'}">${x.status}</span><div class="small">${esc(x.owner_name)} · 📞 ${esc(x.owner_phone)} · लक्ष्य ₹${x.goal.toLocaleString('en-IN')} · जुटा ₹${x.raised.toLocaleString('en-IN')}</div><div class="small">${esc((x.story||'').slice(0,220))}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${x.status==='PENDING'?`<button class="success" onclick="impFundDecide(${x.id},'approve')">✔ Approve</button><button class="danger" onclick="impFundDecide(${x.id},'reject')">✖ Reject</button>`:''}${x.status==='APPROVED'?`<button class="muted" onclick="impFundDecide(${x.id},'close')">⏹ Close</button><button class="muted" onclick="impFundLink(${i})">🔗 Link</button>`:''}</div></div></div>`).join('')||'<div class="small">अभी कोई फ़ंडरेज़र पेज नहीं।</div>');
+    }else if(s==='hours'){const d=await api('/api/admin/vol-hours');NSF_IMP.hours=d.hours;
+      b.innerHTML=`<button class="primary" onclick="impHoursAdd()">+ सेवा-घंटे जोड़ें</button><div class="small" style="margin:6px 0">स्वयंसेवक अपनी Volunteer ID + मोबाइल से साइट पर पासपोर्ट खोलता है। बैज अपने-आप बनते हैं (10/25/50/100/250 घंटे, और किसी क्षेत्र में 20+ घंटे)।</div>`+
+      (d.hours.map(x=>`<div class="item"><div class="row"><div><b>${esc(x.vol_name)}</b> (${esc(x.vol_id)}) · ${x.hours} घंटे<div class="small">${esc(x.work)} · ${esc(x.area||'')} · ${String(x.work_date).slice(0,10)}</div></div><button class="danger" onclick="impDel('vol-hours',${x.id})">🗑</button></div></div>`).join('')||'<div class="small">अभी कोई प्रविष्टि नहीं।</div>');
+    }else if(s==='schemes'){const d=await api('/api/admin/schemes');NSF_IMP.schemes=d.schemes;
+      b.innerHTML=`<button class="primary" onclick="impSchemeEdit()">+ नई योजना</button><div class="small" style="margin:6px 0">${d.custom?'आपकी सूची चल रही है।':'अभी डिफ़ॉल्ट सूची दिख रही है — कोई बदलाव सेव करते ही यह आपकी सूची बन जाती है।'} नियम सिर्फ़ मार्गदर्शन के लिए हैं; योजनाओं की पात्रता समय-समय पर सरकारी साइट से मिलाते रहें।</div>`+
+      d.schemes.map((x,i)=>`<div class="item"><div class="row"><div><b>${esc(x.name)}</b><div class="small">${esc(x.nameHi||'')}</div><div class="small">नियम: ${esc(JSON.stringify(x.rules||{}))}</div></div><div style="display:flex;gap:6px"><button class="muted" onclick="impSchemeEdit(${i})">✏️</button><button class="danger" onclick="impSchemeDel(${i})">🗑</button></div></div></div>`).join('');
+    }
+  }catch(e){b.innerHTML='<div class="err">'+esc(e.message||e)+'</div>'}
+}
+function impPhotoField(){setTimeout(()=>{const i=document.querySelector('#nsfEditOv [name=photoUrl]');if(!i||i.dataset.up)return;i.dataset.up=1;const f=document.createElement('input');f.type='file';f.accept='image/*';f.style.marginTop='6px';f.onchange=async()=>{const file=f.files[0];if(!file)return;if(file.size>5*1024*1024){alert('Photo 5MB से कम रखें');return}const m=document.querySelector('#nsfEditOv .nsf-edit-m');m.textContent='Uploading…';try{const fd=new FormData();fd.append('file',file);const r=await api('/api/upload',{method:'POST',body:fd});i.value=r.url;m.textContent='✅ Photo जुड़ गई'}catch(e){m.textContent='❌ '+(e.message||e)}};i.parentNode.appendChild(f)},50)}
+function impUpdateEdit(i){const x=i==null?{}:NSF_IMP.updates[i];
+  nsfEditOpen({title:i==null?'📣 नया काम-अपडेट':'✏️ अपडेट बदलें',note:'रसीद संख्याएँ कॉमा से अलग लिखें (जैसे NSF-2026-AB12CD34, …)। उसी रसीद वाले दानदाता को यह काम उसके डैशबोर्ड में दिखेगा।',fields:[
+    {k:'title',label:'शीर्षक',value:x.title||'',required:1,max:160,full:1},{k:'body',label:'क्या काम हुआ',type:'textarea',value:x.body||'',required:1,max:3000,full:1},
+    {k:'village',label:'गाँव / जगह',value:x.village||'',max:100},{k:'photoUrl',label:'फ़ोटो URL (नीचे से अपलोड भी कर सकते हैं)',value:x.photo_url||'',max:600},
+    {k:'receipts',label:'दानदाताओं की रसीद संख्या (वैकल्पिक)',type:'textarea',value:(x.receipts||[]).join(', '),max:6000,full:1},
+    {k:'published',label:'साइट पर दिखे?',type:'select',options:[['true','हाँ — LIVE'],['false','नहीं — HIDDEN']],value:x.published===false?'false':'true'}],
+    save:b=>api(i==null?'/api/admin/updates':'/api/admin/updates/'+x.id,{method:i==null?'POST':'PUT',body:JSON.stringify(b)}),done:()=>renderImpactAdmin('updates')});impPhotoField()}
+function impVillageEdit(i){const x=i==null?{}:NSF_IMP.villages[i];
+  nsfEditOpen({title:i==null?'🗺 नया गाँव':'✏️ गाँव बदलें',fields:[
+    {k:'name',label:'गाँव का नाम',value:x.name||'',required:1,max:100},{k:'district',label:'ज़िला',value:x.district||'',max:100},
+    {k:'lat',label:'Latitude',type:'number',step:'0.000001',value:x.lat==null?'':x.lat,required:1},{k:'lng',label:'Longitude',type:'number',step:'0.000001',value:x.lng==null?'':x.lng,required:1},
+    {k:'families',label:'कितने परिवारों तक पहुँचे',type:'number',min:'0',value:x.families||0},{k:'photoUrl',label:'फ़ोटो URL (वैकल्पिक)',value:x.photo_url||'',max:600},
+    {k:'summary',label:'काम का सार',type:'textarea',value:x.summary||'',max:800,full:1},
+    {k:'published',label:'नक्शे पर दिखे?',type:'select',options:[['true','हाँ'],['false','नहीं']],value:x.published===false?'false':'true'}],
+    save:b=>api(i==null?'/api/admin/villages':'/api/admin/villages/'+x.id,{method:i==null?'POST':'PUT',body:JSON.stringify(b)}),done:()=>renderImpactAdmin('villages')});impPhotoField()}
+async function impDel(kind,id){if(!confirm('हटाएँ? यह वापस नहीं होगा।'))return;try{await api('/api/admin/'+kind+'/'+id,{method:'DELETE'});renderImpactAdmin()}catch(e){impMsg('❌ '+(e.message||e))}}
+async function impBroadcast(id){if(!confirm('यह अपडेट सभी सक्रिय मासिक दानदाताओं को WhatsApp से भेजें?'))return;impMsg('भेज रहे हैं…');try{const r=await api('/api/admin/updates/'+id+'/broadcast',{method:'POST',body:'{}'});impMsg(`✅ भेजे ${r.sent} · असफल ${r.failed} · कुल ${r.total}`)}catch(e){impMsg('❌ '+(e.message||e))}}
+async function impFundDecide(id,d){if(!confirm(d==='approve'?'यह पेज लाइव करें?':d==='reject'?'यह पेज अस्वीकार करें?':'यह पेज बंद करें?'))return;try{const r=await api('/api/admin/fundraisers/'+id+'/decision',{method:'POST',body:JSON.stringify({decision:d})});await renderImpactAdmin('fund');impMsg(d==='approve'?'✅ लाइव। लिंक: '+r.link+' — आयोजक को यह भेज दें।':'✅ हो गया')}catch(e){impMsg('❌ '+(e.message||e))}}
+async function impFundLink(i){const x=NSF_IMP.fund[i];const u=location.origin.replace(/admin.*/,'')+'';const link='https://nishasevafoundation.org/?f='+x.slug+'#fundraiser';try{await navigator.clipboard.writeText(link);impMsg('Link copy हो गया: '+link)}catch(e){prompt('Copy this link',link)}}
+function impHoursAdd(){nsfEditOpen({title:'🏅 सेवा-घंटे जोड़ें',fields:[
+  {k:'volId',label:'Volunteer ID',required:1,max:40},{k:'name',label:'नाम',required:1,max:90},{k:'phone',label:'मोबाइल (10 अंक)',required:1,max:10},
+  {k:'hours',label:'घंटे (0–24)',type:'number',step:'0.25',min:'0.25',required:1},{k:'date',label:'तारीख',type:'date',value:new Date().toISOString().slice(0,10),required:1},
+  {k:'area',label:'क्षेत्र (जैसे Health, Education)',max:60},{k:'work',label:'क्या सेवा की',required:1,max:200,full:1}],
+  save:b=>api('/api/admin/vol-hours',{method:'POST',body:JSON.stringify(b)}),done:()=>renderImpactAdmin('hours')})}
+async function impSchemesSave(list){await api('/api/admin/schemes',{method:'PUT',body:JSON.stringify({schemes:list})})}
+function impSchemeEdit(i){const x=i==null?{rules:{}}:NSF_IMP.schemes[i],r=x.rules||{};const L=a=>(a||[]).join(' | ');
+  nsfEditOpen({title:i==null?'🧭 नई योजना':'✏️ योजना बदलें',note:'कागज़ात "|" से अलग लिखें। पेशे के कोड: farmer, labour, student, homemaker, business, unemployed (कॉमा से)। ख़ाली छोड़ा नियम = सबके लिए।',fields:[
+    {k:'name',label:'Name (English)',value:x.name||'',required:1,max:120},{k:'nameHi',label:'नाम (हिंदी)',value:x.nameHi||'',max:120},
+    {k:'benefit',label:'Benefit (English)',type:'textarea',value:x.benefit||'',max:400,full:1},{k:'benefitHi',label:'लाभ (हिंदी)',type:'textarea',value:x.benefitHi||'',max:400,full:1},
+    {k:'url',label:'Official website',value:x.url||'',max:600,full:1},{k:'docs',label:'Documents (English, | से अलग)',value:L(x.docs),max:600,full:1},{k:'docsHi',label:'कागज़ात (हिंदी, | से अलग)',value:L(x.docsHi),max:600,full:1},
+    {k:'minAge',label:'न्यूनतम उम्र',type:'number',min:'0',value:r.minAge==null?'':r.minAge},{k:'maxAge',label:'अधिकतम उम्र',type:'number',min:'0',value:r.maxAge==null?'':r.maxAge},
+    {k:'gender',label:'लिंग',type:'select',options:[['','कोई भी'],['female','सिर्फ़ महिला'],['male','सिर्फ़ पुरुष']],value:r.gender||''},{k:'occ',label:'पेशा (कोड, कॉमा से)',value:(r.occ||[]).join(','),max:120},
+    {k:'maxBand',label:'आय सीमा',type:'select',options:[['','कोई सीमा नहीं'],['0','₹1 लाख से कम'],['1','₹3 लाख तक']],value:r.maxBand==null?'':String(r.maxBand)},
+    {k:'girlChild',label:'10 साल से छोटी बेटी ज़रूरी?',type:'select',options:[['','नहीं'],['1','हाँ']],value:r.girlChild?'1':''},{k:'noBank',label:'सिर्फ़ बिना बैंक खाते वालों के लिए?',type:'select',options:[['','नहीं'],['1','हाँ']],value:r.noBank?'1':''}],
+    save:async b=>{const s={id:x.id||('s'+Date.now()),name:b.name,nameHi:b.nameHi,benefit:b.benefit,benefitHi:b.benefitHi,url:b.url,docs:b.docs.split('|').map(t=>t.trim()).filter(Boolean),docsHi:b.docsHi.split('|').map(t=>t.trim()).filter(Boolean),rules:{}};
+      if(b.minAge!=='')s.rules.minAge=+b.minAge;if(b.maxAge!=='')s.rules.maxAge=+b.maxAge;if(b.gender)s.rules.gender=b.gender;const oc=b.occ.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean);if(oc.length)s.rules.occ=oc;if(b.maxBand!=='')s.rules.maxBand=+b.maxBand;if(b.girlChild)s.rules.girlChild=true;if(b.noBank)s.rules.noBank=true;
+      const list=NSF_IMP.schemes.slice();if(i==null)list.push(s);else list[i]=s;await impSchemesSave(list)},done:()=>renderImpactAdmin('schemes')})}
+async function impSchemeDel(i){if(!confirm('यह योजना हटाएँ?'))return;const list=NSF_IMP.schemes.filter((_,k)=>k!==i);try{await impSchemesSave(list);renderImpactAdmin('schemes')}catch(e){impMsg('❌ '+(e.message||e))}}
 async function renderPledgesAdmin(){
   const c=document.getElementById('content');c.innerHTML='<div class="small">Loading…</div>';
   let d;try{d=await api('/api/admin/pledges')}catch(e){c.innerHTML='<div class="err">'+esc(e.message||e)+'</div>';return}
@@ -1781,6 +1850,8 @@ async function render(){
   if(current === "akmsm"){ await renderAkmsm(); return; }
   if(current === "transparency"){ await renderTransparencyAdmin(); nsfLoadBadges(); return; }
   if(current === "donationPledges"){ await renderPledgesAdmin(); nsfLoadBadges(); return; }
+  if(current === "impactStudio"){ await renderImpactAdmin("updates"); nsfLoadBadges(); return; }
+  if(current === "fundraisers"){ await renderImpactAdmin("fund"); nsfLoadBadges(); return; }
   if(current.startsWith("finance")){
     await renderFinanceModule(current);
     return;
