@@ -62,6 +62,27 @@ const app = express();
 // client-supplied proxy chains. Keep this before all rate-limit middleware.
 app.set('trust proxy', 1);
 
+// Tiny in-memory cache for public pages (stale-while-revalidate + de-duplicated refresh).
+// Slow hosted-DB round trips are paid once per TTL instead of once per visitor.
+(() => {
+  const m = new Map();
+  global.nsfMemo = function nsfMemo(key, ttlMs, fn) {
+    const now = Date.now(); let e = m.get(key);
+    if (e && e.has && now - e.at < ttlMs) return Promise.resolve(e.val);
+    if (e && e.p) return e.has ? Promise.resolve(e.val) : e.p;
+    if (!e) { e = {}; m.set(key, e); }
+    e.p = fn().then((v) => { e.val = v; e.has = true; e.at = Date.now(); e.p = null; return v; }, (err) => { e.p = null; throw err; });
+    e.p.catch(() => {});
+    return e.has ? Promise.resolve(e.val) : e.p;
+  };
+  global.nsfMemoClear = () => m.clear();
+})();
+// Any successful admin change clears the public cache so edits show up immediately.
+app.use('/api/admin', (req, res, next) => {
+  if (req.method !== 'GET') res.once('finish', () => { if (res.statusCode < 400 && global.nsfMemoClear) global.nsfMemoClear(); });
+  next();
+});
+
 // Low-overhead API timing: logs only slow request path + status + duration.
 // Query strings, request bodies, tokens and personal data are never logged.
 app.use((req, res, next) => {
@@ -4592,13 +4613,14 @@ const donationsTableReady = initializeTable(`CREATE TABLE IF NOT EXISTS donation
    --------------------------------------------------------- */
 app.get('/api/public-impact-stats', async (req, res) => {
   try {
+    const payload = await global.nsfMemo('publicImpactStats', 45000, async () => {
     await Promise.all([internshipTableReady, donationsTableReady]);
-    const [volunteerCount, studentCount, donationTotal] = await Promise.all([
+    const [volunteerCount, studentCount, donationTotal, state] = await Promise.all([
       pool.query('SELECT COUNT(*)::int AS total FROM volunteers'),
       pool.query('SELECT COUNT(*)::int AS total FROM internships'),
-      pool.query("SELECT COALESCE(SUM(amount),0)::numeric(14,2) AS total FROM donations WHERE payment_status='PAID'")
+      pool.query("SELECT COALESCE(SUM(amount),0)::numeric(14,2) AS total FROM donations WHERE payment_status='PAID'"),
+      readDB()
     ]);
-    const state = await readDB();
     const events = Array.isArray(state.events) ? state.events : [];
     const missions = Array.isArray(state.missions) ? state.missions : [];
     const camps = events.filter(event => {
@@ -4606,8 +4628,7 @@ app.get('/api/public-impact-stats', async (req, res) => {
         .filter(Boolean).join(' ').toLowerCase();
       return /\b(camp|health camp|eye camp|medical camp|blood camp)\b/.test(label);
     }).length;
-    res.set('Cache-Control', 'no-store');
-    return res.json({
+    return {
       volunteers: Number(volunteerCount.rows[0]?.total || 0),
       students: Number(studentCount.rows[0]?.total || 0),
       donations: Number(donationTotal.rows[0]?.total || 0),
@@ -4615,7 +4636,10 @@ app.get('/api/public-impact-stats', async (req, res) => {
       missions: missions.length,
       events: events.length,
       updatedAt: new Date().toISOString()
+    };
     });
+    res.set('Cache-Control', 'public, max-age=30');
+    return res.json(payload);
   } catch (error) {
     console.error('PUBLIC IMPACT STATS ERROR:', error);
     return res.status(503).json({ error: 'Live impact statistics are temporarily unavailable.' });
