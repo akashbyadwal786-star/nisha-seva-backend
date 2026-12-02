@@ -225,9 +225,27 @@ module.exports = function registerImpact(o) {
     } catch (e) { res.status(500).json({ valid: false }); }
   });
   app.get('/api/admin/vol-hours', requireAdmin, async (req, res) => { try { await tablesReady; res.set('Cache-Control', 'no-store').json({ hours: (await pool.query('SELECT * FROM nsf_vol_hours ORDER BY created_at DESC LIMIT 300')).rows }); } catch (e) { res.status(500).json({ error: 'Could not load hours.' }); } });
+  async function resolveVolId(phone, name) {
+    const ph = tenDigits(phone);
+    try {
+      const v = await pool.query("SELECT id,data FROM volunteers WHERE regexp_replace(coalesce(data->>'phone',data->>'mobile',data->>'mobileNumber',''),'[^0-9]','','g') IN ($1,'91'||$1) ORDER BY id DESC LIMIT 1", [ph]);
+      if (v.rows.length) { const d = v.rows[0].data || {}; return volKey(d.volunteerId || ('NSF-V-' + String(v.rows[0].id).padStart(5, '0'))); }
+    } catch (e) { /* volunteers table may not exist yet */ }
+    const h = await pool.query('SELECT vol_id FROM nsf_vol_hours WHERE phone=$1 ORDER BY id LIMIT 1', [ph]);
+    if (h.rows.length) return h.rows[0].vol_id;
+    const n = await pool.query("SELECT COUNT(DISTINCT vol_id)::int AS n FROM nsf_vol_hours WHERE vol_id LIKE 'NSF-SV-%'");
+    return 'NSF-SV-' + String(n.rows[0].n + 1).padStart(4, '0');
+  }
+  app.get('/api/admin/volunteer-lookup', requireAdmin, async (req, res) => {
+    try {
+      const r = await pool.query("SELECT id,data FROM volunteers WHERE lower(coalesce(data->>'status','')) IN ('approved','active','verified') ORDER BY id DESC LIMIT 500");
+      res.set('Cache-Control', 'no-store').json({ volunteers: r.rows.map((x) => { const d = x.data || {}; return { volId: volKey(d.volunteerId || ('NSF-V-' + String(x.id).padStart(5, '0'))), name: clean(d.name || d.fullName || d.volunteerName || '', 90), phone: tenDigits(d.phone || d.mobile || d.mobileNumber || '') }; }).filter((x) => x.name) });
+    } catch (e) { res.json({ volunteers: [] }); }
+  });
   app.post('/api/admin/vol-hours', requireAdmin, async (req, res) => {
     try {
-      await tablesReady; const b = req.body || {}, id = volKey(b.volId), name = clean(b.name, 90), hours = Number(b.hours), work = clean(b.work, 200), date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? b.date : null;
+      await tablesReady; const b = req.body || {}; if (!String(b.volId || '').trim() && goodPhone(b.phone)) b.volId = await resolveVolId(b.phone, b.name);
+      const id = volKey(b.volId), name = clean(b.name, 90), hours = Number(b.hours), work = clean(b.work, 200), date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? b.date : null;
       if (!id || name.length < 2 || !goodPhone(b.phone) || !(hours > 0 && hours <= 24) || work.length < 3 || !date) return res.status(400).json({ error: 'Volunteer ID, name, mobile, hours (0–24), work and date are required.' });
       const r = await pool.query('INSERT INTO nsf_vol_hours(vol_id,vol_name,phone,hours,work,area,work_date) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *', [id, name, tenDigits(b.phone), hours, work, clean(b.area, 60) || null, date]);
       res.status(201).json({ entry: r.rows[0] });
