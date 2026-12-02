@@ -444,7 +444,9 @@ if(new URLSearchParams(location.search).get('auto')==='1'&&!$('pay').disabled)$(
       const h = req.headers.authorization || ''; const phone = readToken(h.startsWith('Bearer ') ? h.slice(7) : '');
       if (!phone) return res.status(401).json({ error: 'Session expired. Please log in again.' });
       await ready; const x = await donorData(phone);
-      res.set('Cache-Control', 'no-store').json({ name: x.name, total: x.total, byFy: x.byFy,
+      let work = [];
+      try { await impact.tablesReady; const nos = x.donations.map((r) => r.receipt_no).filter(Boolean); if (nos.length) { const w = await pool.query("SELECT id,title,body,photo_url,village,created_at,receipts FROM nsf_updates WHERE published=TRUE AND receipts && $1::text[] ORDER BY created_at DESC LIMIT 30", [nos]); work = w.rows.map((u) => ({ id: u.id, title: u.title, body: u.body, photo: u.photo_url && /^https?:|^data:/.test(u.photo_url) ? u.photo_url : (u.photo_url ? `${PUBLIC_BASE_URL}/${String(u.photo_url).replace(/^\//, '')}` : ''), village: u.village || '', date: fmtDate(u.created_at), receipts: u.receipts.filter((n) => nos.includes(n)) })); } } catch (e) { console.error('DONOR WORK ERROR', e.message); }
+      res.set('Cache-Control', 'no-store').json({ work, name: x.name, total: x.total, byFy: x.byFy,
         donations: x.donations.map((r) => ({ orderId: r.order_id, receiptNo: r.receipt_no, amount: Number(r.amount), purpose: r.purpose || '', date: fmtDate(r.paid_at), fy: fyOf(r.paid_at), monthly: !!r.pledge_id, receiptUrl: receiptLink(r.order_id) })),
         pledges: x.pledges.map((p) => ({ amount: Number(p.amount), day: p.day_of_month, status: p.status, nextDue: fmtDate(p.next_due), cyclesPaid: p.cycles_paid, manageUrl: payUrl(p.token) })) });
     } catch (e) { res.status(500).json({ error: 'Could not load your donations.' }); }
@@ -478,7 +480,7 @@ if(new URLSearchParams(location.search).get('auto')==='1'&&!$('pay').disabled)$(
   app.get('/api/akmsm/summary', requireAdmin, async (req, res) => {
     try {
       const j = (t) => `SELECT COUNT(*)::int AS n FROM ${t} WHERE LOWER(COALESCE(data->>'status','pending')) IN ('pending','submitted','new','')`;
-      const [vol, intern, internEdit, members, proj, expenses, help, jan, pledgesDue] = await Promise.all([
+      const [vol, intern, internEdit, members, proj, expenses, help, jan, pledgesDue, fundr] = await Promise.all([
         count(j('volunteers')),
         count(j('internships')),
         count("SELECT COUNT(*)::int AS n FROM internships WHERE data ? 'pendingFormRevision' AND LOWER(COALESCE(data->>'formRevisionStatus',''))='pending'"),
@@ -487,14 +489,16 @@ if(new URLSearchParams(location.search).get('auto')==='1'&&!$('pay').disabled)$(
         count("SELECT COUNT(*)::int AS n FROM nsf_finance_expenses WHERE status='PENDING'"),
         count("SELECT COUNT(*)::int AS n FROM community_help_requests WHERE LOWER(status)='pending'"),
         count("SELECT COUNT(*)::int AS n FROM nsf_jansamadhan_cases WHERE LOWER(status) IN ('submitted','pending','new')"),
-        count("SELECT COUNT(*)::int AS n FROM donor_pledges WHERE status='ACTIVE' AND next_due<=CURRENT_DATE AND cycles_paid>0")
+        count("SELECT COUNT(*)::int AS n FROM donor_pledges WHERE status='ACTIVE' AND next_due<=CURRENT_DATE AND cycles_paid>0"),
+        count("SELECT COUNT(*)::int AS n FROM nsf_fundraisers WHERE status='PENDING'")
       ]);
-      const items = { volunteers: vol, internships: (intern || 0) + (internEdit || 0) || (intern === null ? null : 0), members, projectSubmissions: proj, financeApprovals: expenses, communityRequests: help, jansamadhan: jan, donationPledges: pledgesDue };
+      const items = { volunteers: vol, internships: (intern || 0) + (internEdit || 0) || (intern === null ? null : 0), members, projectSubmissions: proj, financeApprovals: expenses, communityRequests: help, jansamadhan: jan, donationPledges: pledgesDue, fundraisers: fundr };
       const total = Object.values(items).reduce((a, v) => a + (v || 0), 0);
       res.set('Cache-Control', 'no-store').json({ items, total, detail: { internshipEdits: internEdit } });
     } catch (e) { console.error('AKMSM SUMMARY ERROR', e); res.status(500).json({ error: 'Could not load summary.' }); }
   });
 
+  const impact = require('./nsf-impact-routes')({ app, pool, requireAdmin, publicFormLimiter, ready, clean, esc, fmtDate, waSend, WA, DONATION_SITE_URL, PUBLIC_BASE_URL, getCommunityReady: opts.getCommunityReady });
   global.nsfGrowth = { afterDonation, notifyApproval, renderReceipt, runCycle, REG };
   return { REG, rupeesInWords, nextDueFrom, fyOf };
 };
