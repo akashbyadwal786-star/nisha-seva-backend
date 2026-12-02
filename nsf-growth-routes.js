@@ -227,18 +227,26 @@ module.exports = function registerGrowth(opts) {
   }
   app.get('/api/public/transparency', async (req, res) => {
     try {
-      const saved = (await kvGet('transparency')) || {};
-      const t = Object.assign({}, DEFAULT_TRANSPARENCY, saved);
-      let live = {};
-      try {
-        const d = await pool.query("SELECT COALESCE(SUM(amount),0)::numeric(14,2) AS total, COUNT(*)::int AS n, COUNT(DISTINCT donor_phone)::int AS donors FROM donations WHERE payment_status='PAID'");
-        const p = await pool.query("SELECT COUNT(*)::int AS n FROM donor_pledges WHERE status='ACTIVE'");
-        live = { donationsTotal: Number(d.rows[0].total), donationsCount: d.rows[0].n, donors: d.rows[0].donors, monthlyDonors: p.rows[0].n };
-        const gs = t.goal && /^\d{4}-\d{2}-\d{2}$/.test(t.goal.since || '') ? t.goal.since : '1970-01-01';
-        const gr = await pool.query("SELECT COALESCE(SUM(amount),0)::numeric(14,2) AS total FROM donations WHERE payment_status='PAID' AND COALESCE(payment_time,created_at) >= $1::date", [gs]);
-        live.goalRaised = Number(gr.rows[0].total);
-      } catch (e) { live = {}; }
-      res.set('Cache-Control', 'public, max-age=120').json({ registration: REG, content: t, live });
+      const payload = await (global.nsfMemo || ((k, t, f) => f()))('publicTransparency', 60000, async () => {
+        await ready;
+        // the three independent reads run together, not one after another
+        const [savedRaw, dR, pR] = await Promise.all([
+          kvGet('transparency'),
+          pool.query("SELECT COALESCE(SUM(amount),0)::numeric(14,2) AS total, COUNT(*)::int AS n, COUNT(DISTINCT donor_phone)::int AS donors FROM donations WHERE payment_status='PAID'").catch(() => null),
+          pool.query("SELECT COUNT(*)::int AS n FROM donor_pledges WHERE status='ACTIVE'").catch(() => null)
+        ]);
+        const t = Object.assign({}, DEFAULT_TRANSPARENCY, savedRaw || {});
+        let live = {};
+        try {
+          if (!dR || !pR) throw new Error('live stats unavailable');
+          live = { donationsTotal: Number(dR.rows[0].total), donationsCount: dR.rows[0].n, donors: dR.rows[0].donors, monthlyDonors: pR.rows[0].n };
+          const gs = t.goal && /^\d{4}-\d{2}-\d{2}$/.test(t.goal.since || '') ? t.goal.since : '1970-01-01';
+          const gr = await pool.query("SELECT COALESCE(SUM(amount),0)::numeric(14,2) AS total FROM donations WHERE payment_status='PAID' AND COALESCE(payment_time,created_at) >= $1::date", [gs]);
+          live.goalRaised = Number(gr.rows[0].total);
+        } catch (e) { live = {}; }
+        return { registration: REG, content: t, live };
+      });
+      res.set('Cache-Control', 'public, max-age=120').json(payload);
     } catch (e) { console.error('TRANSPARENCY ERROR', e); res.status(500).json({ error: 'Transparency data is temporarily unavailable.' }); }
   });
   app.get('/api/admin/transparency', requireAdmin, async (req, res) => {
