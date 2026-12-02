@@ -1661,10 +1661,18 @@ async function api(path,opt={}){
 
   const requestPromise = (async () => {
     let response;
-    try {
-      response = await fetch(API + path, {...opt, method, headers});
-    } catch(networkError) {
-      throw new Error("API से कनेक्शन नहीं हुआ: " + API + path + ". Hostinger backend/CORS/URL जाँचें। " + (networkError.message || "Network error"));
+    // Reads are safe to repeat: retry transient gateway/server-busy answers twice before showing an error.
+    for(let attempt = 0; ; attempt++){
+      try {
+        response = await fetch(API + path, {...opt, method, headers});
+      } catch(networkError) {
+        if(method === "GET" && attempt < 2){ await new Promise(r => setTimeout(r, 1200 * (attempt + 1))); continue; }
+        throw new Error("API से कनेक्शन नहीं हुआ: " + API + path + ". Hostinger backend/CORS/URL जाँचें। " + (networkError.message || "Network error"));
+      }
+      if(method === "GET" && attempt < 2 && (response.status === 502 || response.status === 503 || response.status === 504)){
+        await new Promise(r => setTimeout(r, 1200 * (attempt + 1))); continue;
+      }
+      break;
     }
     const text = await response.text();
     let data = {};
@@ -1673,7 +1681,7 @@ async function api(path,opt={}){
     if(!response.ok) {
       if(response.status === 502 || response.status === 503 || response.status === 504) {
         const label = response.status === 504 ? "504 Gateway Timeout" : ("HTTP " + response.status);
-        throw new Error(label + ": Backend/Database ने समय पर जवाब नहीं दिया। भारी project list request को हल्का किया गया है; Hostinger backend logs और Supabase connection/pool भी जाँचें।");
+        throw new Error(data && data.retryable && data.error ? data.error : label + ": Backend/Database ने समय पर जवाब नहीं दिया। भारी project list request को हल्का किया गया है; Hostinger backend logs और Supabase connection/pool भी जाँचें।");
       }
       if(token && !/login/.test(path) && ((data && data.panelDisabled) || (response.status === 401 && data && data.error === "Unauthorized"))){ const why = data && data.panelDisabled ? "disabled" : "ended"; setTimeout(function(){ if(window.pz) pz.kicked(why); },0); }
       const rawError = typeof data.error === "string" ? data.error : "";
