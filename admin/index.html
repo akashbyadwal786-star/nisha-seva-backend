@@ -1734,11 +1734,18 @@ async function impDel(kind,id){if(!confirm('हटाएँ? यह वापस
 async function impBroadcast(id){if(!confirm('यह अपडेट सभी सक्रिय मासिक दानदाताओं को WhatsApp से भेजें?'))return;impMsg('भेज रहे हैं…');try{const r=await api('/api/admin/updates/'+id+'/broadcast',{method:'POST',body:'{}'});impMsg(`✅ भेजे ${r.sent} · असफल ${r.failed} · कुल ${r.total}`)}catch(e){impMsg('❌ '+(e.message||e))}}
 async function impFundDecide(id,d){if(!confirm(d==='approve'?'यह पेज लाइव करें?':d==='reject'?'यह पेज अस्वीकार करें?':'यह पेज बंद करें?'))return;try{const r=await api('/api/admin/fundraisers/'+id+'/decision',{method:'POST',body:JSON.stringify({decision:d})});await renderImpactAdmin('fund');impMsg(d==='approve'?'✅ लाइव। लिंक: '+r.link+' — आयोजक को यह भेज दें।':'✅ हो गया')}catch(e){impMsg('❌ '+(e.message||e))}}
 async function impFundLink(i){const x=NSF_IMP.fund[i];const u=location.origin.replace(/admin.*/,'')+'';const link='https://nishasevafoundation.org/?f='+x.slug+'#fundraiser';try{await navigator.clipboard.writeText(link);impMsg('Link copy हो गया: '+link)}catch(e){prompt('Copy this link',link)}}
-function impHoursAdd(){nsfEditOpen({title:'🏅 सेवा-घंटे जोड़ें',fields:[
-  {k:'volId',label:'Volunteer ID',required:1,max:40},{k:'name',label:'नाम',required:1,max:90},{k:'phone',label:'मोबाइल (10 अंक)',required:1,max:10},
+async function impHoursAdd(){
+  let vols=[];try{vols=(await api('/api/admin/volunteer-lookup')).volunteers||[]}catch(e){}
+  window.NSF_VOLS=vols;
+  nsfEditOpen({title:'🏅 सेवा-घंटे जोड़ें',note:'मंज़ूर स्वयंसेवक सूची से चुनें तो ID, नाम और मोबाइल अपने-आप भर जाते हैं। सूची में न हो तो नाम और मोबाइल लिखें — ID ख़ाली छोड़ेंगे तो सिस्टम खुद बना देगा (उसी मोबाइल पर हमेशा वही ID)।',fields:[
+  {k:'pick',label:'स्वयंसेवक चुनें (वैकल्पिक)',type:'select',options:[['','— सूची से चुनें / नया —']].concat(vols.map((v,n)=>[String(n),v.name+' · '+v.volId])),full:1},
+  {k:'volId',label:'Volunteer ID (ख़ाली = ऑटो)',max:40},{k:'name',label:'नाम',required:1,max:90},{k:'phone',label:'मोबाइल (10 अंक)',required:1,max:10},
   {k:'hours',label:'घंटे (0–24)',type:'number',step:'0.25',min:'0.25',required:1},{k:'date',label:'तारीख',type:'date',value:new Date().toISOString().slice(0,10),required:1},
   {k:'area',label:'क्षेत्र (जैसे Health, Education)',max:60},{k:'work',label:'क्या सेवा की',required:1,max:200,full:1}],
-  save:b=>api('/api/admin/vol-hours',{method:'POST',body:JSON.stringify(b)}),done:()=>renderImpactAdmin('hours')})}
+  save:b=>{delete b.pick;return api('/api/admin/vol-hours',{method:'POST',body:JSON.stringify(b)})},done:()=>renderImpactAdmin('hours')});
+  const sel=document.querySelector('#nsfEditOv [name=pick]');
+  if(sel)sel.addEventListener('change',()=>{const v=NSF_VOLS[+sel.value];const f=n=>document.querySelector('#nsfEditOv [name='+n+']');if(!v||sel.value==='')return;f('volId').value=v.volId;f('name').value=v.name;f('phone').value=v.phone});
+}
 async function impSchemesSave(list){await api('/api/admin/schemes',{method:'PUT',body:JSON.stringify({schemes:list})})}
 function impSchemeEdit(i){const x=i==null?{rules:{}}:NSF_IMP.schemes[i],r=x.rules||{};const L=a=>(a||[]).join(' | ');
   nsfEditOpen({title:i==null?'🧭 नई योजना':'✏️ योजना बदलें',note:'कागज़ात "|" से अलग लिखें। पेशे के कोड: farmer, labour, student, homemaker, business, unemployed (कॉमा से)। ख़ाली छोड़ा नियम = सबके लिए।',fields:[
@@ -3167,7 +3174,7 @@ async function downloadPremiumInternshipCertificate(c){
  const lh=17*(bs/11.2);
  y=drawWrapped(p1,58,y,W-116,bs,lh,'400',ink,6)+18;
  y=drawWrapped(p2,58,y,W-116,bs,lh,'400',ink,5)+15;
- text(`VERIFIED INTERNSHIP HOURS: ${Number(c.attendance?.verifiedHours||c.attendance?.presentDays*(c.attendance?.hoursPerDay||0)||120)} HOURS`,W/2,y,10.5,teal,'bold','center','Arial');
+ text(`VERIFIED INTERNSHIP HOURS: 120 HOURS`,W/2,y,10.5,teal,'bold','center','Arial');
  y+=22;
  text(`ATTENDANCE: ${Number(c.attendance?.presentDays||0)} / ${Number(c.attendance?.totalDays||21)} DAYS`,W/2,y,10,teal,'bold','center','Arial');
  // Compact QR in the centre column; never overlaps body copy or footer labels.
@@ -3590,6 +3597,10 @@ function editInternshipApplication(id){
    document.querySelectorAll('#internshipEditForm [data-app-key]').forEach(input=>{
      const key=input.getAttribute('data-app-key'),prior=editSource[key],value=input.value.trim();
      updated[key]=Array.isArray(prior)?value.split(',').map(v=>v.trim()).filter(Boolean):value;
+   });
+   [['studentName','name'],['collegeName','educationCollege'],['mobile','phone'],['dob','dateOfBirth'],['preferredStartDate','startDate'],['enrollmentRoll','rollNumber'],['parentName','fatherName']].forEach(g=>{
+     const ch=g.find(k=>k in updated&&String(updated[k]??'')!==String(editSource[k]??''));
+     if(ch!==undefined)g.forEach(k=>{if(k in updated)updated[k]=updated[ch];});
    });
    INTERNSHIP_EDIT_PROTECTED.forEach(k=>{delete updated[k];});
    const message=document.getElementById('internshipEditMessage');message.textContent='Saving...';
