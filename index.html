@@ -3403,7 +3403,7 @@ html body header#site-header .nsf-dd-menu a::after{left:14px!important;right:14p
  }
 })();
 </script>
-<style id="nsf-grow3-css">.nsf3-work,.nsf3-tools{padding:56px 0}
+<style id="nsf-grow3-css">.nsf3-work{padding:56px 0}
 .nsf3-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
 .nsf3-up{background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 6px 22px rgba(13,41,66,.1);display:flex;flex-direction:column;min-width:0}
 .nsf3-up img{width:100%;height:170px;object-fit:cover;display:block}
@@ -3422,9 +3422,6 @@ html body header#site-header .nsf-dd-menu a::after{left:14px!important;right:14p
 @keyframes nsf3p{0%{transform:scale(.5);opacity:.55}100%{transform:scale(2.2);opacity:0}}
 @media (prefers-reduced-motion:reduce){.nsf3-map .pulse{animation:none}}
 .nsf3-vil{background:#fff;border-radius:16px;padding:16px;box-shadow:0 6px 22px rgba(13,41,66,.08);min-width:0}.nsf3-vil h4{margin:0 0 8px;color:#0d2942}.nsf3-vil h4 small{color:#5b6b80;font-weight:500}.nsf3-vil img{width:100%;border-radius:12px;margin-bottom:8px}.nsf3-vil .fam b{font-size:24px;color:#0b5c3f}
-.nsf3-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
-.nsf3-card{text-align:left;background:#fff;border:2px solid #e3ebe6;border-radius:18px;padding:20px;cursor:pointer;display:flex;flex-direction:column;gap:6px;font:inherit;color:#14263d;transition:transform .15s,border-color .15s;min-width:0}
-.nsf3-card:hover{transform:translateY(-3px);border-color:#0b5c3f}.nsf3-card .ic{font-size:34px}.nsf3-card b{font-size:18px;color:#0d2942}.nsf3-card small{color:#5b6b80;font-size:14px;line-height:1.4}.nsf3-card i{margin-top:6px;font-style:normal;font-weight:800;color:#0b5c3f}
 .nsf3-f label{display:block;font-weight:600;font-size:14px;margin:10px 0 0;color:#14263d}.nsf3-f input,.nsf3-f select,.nsf3-f textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;border:1.5px solid #cfdbe6;border-radius:10px;font:inherit;font-size:16px;background:#fff;color:#14263d}
 .nsf3-f .nfd-submit{margin-top:14px;width:100%}.nsf-err{color:#a22c38;font-size:14px;min-height:18px;margin:6px 0 0}
 .nsf3-sch{border:1px solid #e3ebe6;border-radius:12px;padding:12px 14px;margin:10px 0;background:#f8fbf9}.nsf3-sch h4{margin:0 0 4px;color:#0b5c3f}.nsf3-sch p{margin:4px 0;font-size:14px;color:#33475b}.nsf3-sch a{font-weight:700;color:#0b5c3f}
@@ -3439,6 +3436,26 @@ html body header#site-header .nsf-dd-menu a::after{left:14px!important;right:14p
 .nsf3-sc{display:block;width:100%;margin:2px 0 8px;padding:8px;border:1.5px dashed #0b5c3f;background:#f2faf5;color:#0b5c3f;border-radius:10px;font-weight:700;cursor:pointer;font-size:14px}
 .nsf-done{text-align:center;padding:16px 0}.nsf-tick{font-size:42px;color:#0b6b46}
 @media (max-width:720px){.nsf3-mapgrid{grid-template-columns:minmax(0,1fr)}}
+
+.nsf3-tools{padding:64px 0;background:radial-gradient(900px 380px at 85% -10%,rgba(245,164,0,.22),transparent 60%),radial-gradient(700px 360px at 0% 110%,rgba(23,194,127,.2),transparent 60%),linear-gradient(160deg,#071a2b,#0d2942 55%,#0b4a3a);position:relative;overflow:hidden}
+.nsf3-tools .sec-head h2,.nsf3-tools .sec-head h2 *,.nsf3-tools .sec-head p{color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important;text-shadow:none!important}.nsf3-tools .sec-head p{opacity:.8}
+.nsf3-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px;margin-top:8px}
+.nsf3-card{--ac:#17c27f;position:relative;text-align:left;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:24px 22px 20px;cursor:pointer;display:flex;flex-direction:column;gap:8px;font:inherit;color:#fff;min-width:0;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:transform .2s,background .2s,border-color .2s,box-shadow .2s;overflow:hidden}
+.nsf3-card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--ac)}
+.nsf3-card.c2{--ac:#f5a400}.nsf3-card.c3{--ac:#4cc3ff}
+.nsf3-card:hover,.nsf3-card:focus-visible{transform:translateY(-6px);background:rgba(255,255,255,.12);border-color:var(--ac);box-shadow:0 18px 40px rgba(0,0,0,.35);outline:none}
+.nsf3-card .no{position:absolute;top:14px;right:18px;font:800 38px/1 system-ui,sans-serif;color:rgba(255,255,255,.1)}
+.nsf3-card .ic{width:60px;height:60px;border-radius:18px;display:grid;place-items:center;font-size:30px;background:linear-gradient(135deg,var(--ac),rgba(255,255,255,.25));box-shadow:0 8px 20px rgba(0,0,0,.3);margin-bottom:4px}
+.nsf3-card b{font-size:20px;line-height:1.25;color:#fff}.nsf3-card small{color:rgba(255,255,255,.78);font-size:15px;line-height:1.5;flex:1}
+.nsf3-card .chip{align-self:flex-start;font-style:normal;font-size:12.5px;font-weight:700;padding:4px 11px;border-radius:99px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.22)}
+.nsf3-card .go{display:flex;align-items:center;gap:8px;margin-top:6px;font-style:normal;font-weight:800;color:var(--ac)}.nsf3-card .go span{transition:transform .2s}.nsf3-card:hover .go span{transform:translateX(6px)}
+@media (prefers-reduced-motion:reduce){.nsf3-card,.nsf3-card .go span{transition:none}}
+/* modals */
+#nsf3SchemeOv .nsf-ov-p,#nsf3PassOv .nsf-ov-p,#nsf3FundOv .nsf-ov-p{border-top:6px solid #0b5c3f;border-radius:22px}
+#nsf3PassOv .nsf-ov-p{border-top-color:#f5a400}#nsf3FundOv .nsf-ov-p{border-top-color:#4cc3ff}
+.nsf3-body h3{font-size:22px;color:#0d2942;margin:0 0 4px}
+.nsf3-f input:focus,.nsf3-f select:focus,.nsf3-f textarea:focus{outline:none;border-color:#0b5c3f;box-shadow:0 0 0 3px rgba(11,92,63,.15)}
+.nsf3-sch{border-left:4px solid #17c27f;background:#f4fbf7}
 </style><style id="nsf-grow-css">#nsfLangBtn{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:9990;display:flex;border:0;padding:3px;border-radius:999px;background:#0d2942;box-shadow:0 8px 22px rgba(0,0,0,.28);cursor:pointer;font:700 13px/1 system-ui,'Noto Sans Devanagari',sans-serif}
 #nsfLangBtn span{padding:9px 13px;border-radius:999px;color:#cfd9e4}#nsfLangBtn span.on{background:#f5a400;color:#14263d}
 .nsf-seg{display:flex;gap:8px;margin:2px 0 12px}.nsf-seg button{flex:1;border:2px solid #cfdad3;background:#fff;color:#14263d;border-radius:12px;padding:12px 8px;font:700 15px/1.2 inherit;cursor:pointer}.nsf-seg button.on{border-color:#16835c;background:#e8f6ef;color:#0b5c3f}
@@ -3833,7 +3850,7 @@ var SITE=(location.protocol==='file:'?'https://nishasevafoundation.org':location
 var I=window.nsfI18n||{add:function(){},run:function(){},isHi:function(){return false}};
 var HI={
  'Our Work':'हमारा काम','Where your donation goes — real updates from the field.':'आपका दान कहाँ पहुँचता है — ज़मीन से असली अपडेट।','Latest from the field':'ताज़ा काम','Villages we serve':'हमारे गाँव','families':'परिवार','villages':'गाँव','Tap a village on the map':'नक्शे पर किसी गाँव को छुएँ','No updates yet. Check back soon.':'अभी कोई अपडेट नहीं। जल्द देखें।',
- 'Seva Tools':'सेवा के साधन','Find government schemes':'सरकारी योजनाएँ खोजें','Answer a few questions and see schemes you may be eligible for.':'कुछ सवालों के जवाब दें और जानें किन योजनाओं के पात्र हो सकते हैं।','Volunteer seva passport':'स्वयंसेवक सेवा-पासपोर्ट','See your seva hours and badges.':'अपने सेवा-घंटे और बैज देखें।','Start a fundraiser':'अपना फ़ंडरेज़र शुरू करें','Raise funds from friends and family for a cause with us.':'हमारे साथ किसी नेक काम के लिए दोस्तों-परिवार से सहयोग जुटाएँ।','Open':'खोलें',
+ 'Seva Tools':'सेवा के साधन','Free tools for families, volunteers and well-wishers.':'परिवारों, स्वयंसेवकों और शुभचिंतकों के लिए मुफ़्त साधन।','Takes 2 minutes':'सिर्फ़ 2 मिनट','For volunteers':'स्वयंसेवकों के लिए','For everyone':'सभी के लिए','Find government schemes':'सरकारी योजनाएँ खोजें','Answer a few questions and see schemes you may be eligible for.':'कुछ सवालों के जवाब दें और जानें किन योजनाओं के पात्र हो सकते हैं।','Volunteer seva passport':'स्वयंसेवक सेवा-पासपोर्ट','See your seva hours and badges.':'अपने सेवा-घंटे और बैज देखें।','Start a fundraiser':'अपना फ़ंडरेज़र शुरू करें','Raise funds from friends and family for a cause with us.':'हमारे साथ किसी नेक काम के लिए दोस्तों-परिवार से सहयोग जुटाएँ।','Open':'खोलें',
  'Scheme finder':'योजना-खोजक','Age':'उम्र','Gender':'लिंग','Female':'महिला','Male':'पुरुष','Other':'अन्य','What do you do?':'आप क्या करते हैं?','Farmer':'किसान','Labour / daily wage':'मज़दूर / दिहाड़ी','Student':'विद्यार्थी','Homemaker':'गृहिणी','Small business':'छोटा व्यापार','Not working':'बेरोज़गार','Yearly family income':'परिवार की सालाना आय','Below ₹1 lakh':'₹1 लाख से कम','₹1–3 lakh':'₹1–3 लाख','Above ₹3 lakh':'₹3 लाख से ज़्यादा','Do you have a bank account?':'क्या आपका बैंक खाता है?','Yes':'हाँ','No':'नहीं','Is there a girl child under 10 in your family?':'क्या परिवार में 10 साल से छोटी बेटी है?','Find schemes':'योजनाएँ खोजें','Schemes you may be eligible for':'योजनाएँ जिनके आप पात्र हो सकते हैं','Documents usually needed':'आम तौर पर ज़रूरी कागज़','Official website':'आधिकारिक वेबसाइट','No match found. Please contact us — we will guide you personally.':'कोई योजना नहीं मिली। हमसे संपर्क करें — हम खुद मार्गदर्शन करेंगे।','This is only a guide. Please confirm the rules on the official website or with our team before applying.':'यह सिर्फ़ एक मार्गदर्शन है। आवेदन से पहले आधिकारिक वेबसाइट या हमारी टीम से नियम ज़रूर पक्का करें।','Start again':'फिर से शुरू करें','Please enter a valid age.':'कृपया सही उम्र लिखें।',
  'Seva passport':'सेवा-पासपोर्ट','Volunteer ID':'स्वयंसेवक आईडी','Mobile number':'मोबाइल नंबर','Open my passport':'मेरा पासपोर्ट खोलें','Total seva hours':'कुल सेवा-घंटे','Badges':'बैज','Recent seva':'हाल की सेवा','hours':'घंटे','No badge yet — keep serving!':'अभी कोई बैज नहीं — सेवा जारी रखें!','Public verification link':'सार्वजनिक सत्यापन लिंक','Verified volunteer':'सत्यापित स्वयंसेवक','This passport could not be verified.':'यह पासपोर्ट सत्यापित नहीं हो सका।',
  'Create your fundraiser page':'अपना फ़ंडरेज़र पेज बनाएँ','Your name':'आपका नाम','Mobile number (for approval message)':'मोबाइल नंबर (मंज़ूरी संदेश के लिए)','Title (e.g. Help Ram’s surgery)':'शीर्षक (जैसे: राम के ऑपरेशन में मदद)','Your story':'आपकी कहानी','Goal amount (₹)':'लक्ष्य राशि (₹)','Send for approval':'मंज़ूरी के लिए भेजें','Our team checks every page before it goes live.':'हमारी टीम हर पेज को जाँचकर ही लाइव करती है।','Fundraiser by':'फ़ंडरेज़र','raised of':'जुटे, लक्ष्य','donors':'दानदाता','Donate to this page':'इस पेज को दान दें','Share this page':'यह पेज शेयर करें','This page was not found or is not live yet.':'यह पेज नहीं मिला या अभी लाइव नहीं है।','Your donation will be counted on this fundraiser page.':'आपका दान इस फ़ंडरेज़र पेज में गिना जाएगा।','Closed':'बंद',
@@ -3856,10 +3873,10 @@ var anchor=$('#transparency');
 if(anchor){
  var sec=el('<section class="nsf3-work" id="work"><div class="wrap"><div class="sec-head"><h2>Our Work</h2><p>Where your donation goes — real updates from the field.</p></div><div id="nsf3Feed" class="nsf3-feed"></div><div class="nsf3-mapwrap" id="nsf3MapWrap" hidden><h3>Villages we serve</h3><div class="nsf3-mapgrid"><div id="nsf3Map" class="nsf3-map" role="img" aria-label="Map of villages"></div><div id="nsf3Vil" class="nsf3-vil"><p class="nsf3-hint">Tap a village on the map</p></div></div></div></div></section>');
  anchor.parentNode.insertBefore(sec,anchor);
- var tools=el('<section class="nsf3-tools" id="seva-tools"><div class="wrap"><div class="sec-head"><h2>Seva Tools</h2></div><div class="nsf3-cards">'+
-  '<button type="button" class="nsf3-card" data-t="scheme"><span class="ic">🧭</span><b>Find government schemes</b><small>Answer a few questions and see schemes you may be eligible for.</small><i>Open</i></button>'+
-  '<button type="button" class="nsf3-card" data-t="passport"><span class="ic">🏅</span><b>Volunteer seva passport</b><small>See your seva hours and badges.</small><i>Open</i></button>'+
-  '<button type="button" class="nsf3-card" data-t="fund"><span class="ic">🤝</span><b>Start a fundraiser</b><small>Raise funds from friends and family for a cause with us.</small><i>Open</i></button></div></div></section>');
+ var tools=el('<section class="nsf3-tools" id="seva-tools"><div class="wrap"><div class="sec-head"><h2>Seva Tools</h2><p>Free tools for families, volunteers and well-wishers.</p></div><div class="nsf3-cards">'+
+  '<button type="button" class="nsf3-card c1" data-t="scheme"><span class="no">01</span><span class="ic">🧭</span><b>Find government schemes</b><small>Answer a few questions and see schemes you may be eligible for.</small><em class="chip">Takes 2 minutes</em><i class="go">Open <span>→</span></i></button>'+
+  '<button type="button" class="nsf3-card c2" data-t="passport"><span class="no">02</span><span class="ic">🏅</span><b>Volunteer seva passport</b><small>See your seva hours and badges.</small><em class="chip">For volunteers</em><i class="go">Open <span>→</span></i></button>'+
+  '<button type="button" class="nsf3-card c3" data-t="fund"><span class="no">03</span><span class="ic">🤝</span><b>Start a fundraiser</b><small>Raise funds from friends and family for a cause with us.</small><em class="chip">For everyone</em><i class="go">Open <span>→</span></i></button></div></div></section>');
  anchor.parentNode.insertBefore(tools,anchor);
  tools.addEventListener('click',function(e){var b=e.target.closest('[data-t]');if(!b)return;({scheme:openScheme,passport:function(){openPassport()},fund:openFund})[b.dataset.t]()});
  I.run(sec);I.run(tools);
