@@ -178,6 +178,8 @@ app.use(
   })
 );
 
+app.use((req, res, next) => (global.nsfErrorMW ? global.nsfErrorMW(req, res, next) : next()));
+
 
 /* =========================================================
    LOCAL UPLOADS
@@ -258,8 +260,35 @@ function requireAdmin(
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  // Coordinator can access only internship application endpoints.
+  // Master Admin can switch any panel off: a disabled panel's sessions stop working at once.
+  if (global.nsfPanels && !global.nsfPanels.isEnabled(session.role)) {
+    sessions.delete(token);
+    return res.status(403).json({ error: 'यह पैनल मास्टर एडमिन ने बंद किया है। / This panel is disabled by the Master Admin.', panelDisabled: true });
+  }
+
+  const coordShared = /^\/api\/coord\//.test(req.path) ||
+    (req.path === '/api/secretary/records' && ['GET','POST'].includes(req.method)) ||
+    (req.path === '/api/secretary/documents' && req.method === 'GET') ||
+    /^\/api\/secretary\/documents\/\d+\/download$/.test(req.path);
+
+  // Education panel: student / internship / certificate / project work + its own programs.
+  if (session.role === 'education' && !(
+    /^\/api\/internships(?:\/|$)/.test(req.path) ||
+    req.path === '/api/admin/logout' ||
+    req.path === '/api/student/accounts' ||
+    /^\/api\/projectSubmissions(?:\/|$)/.test(req.path) ||
+    /^\/api\/certificates(?:\/|$)/.test(req.path) ||
+    /^\/api\/admin\/student-impact(?:\/|$)/.test(req.path) ||
+    /^\/api\/sac\/(?:free-documents|free-meta|assets)(?:\/|$)/.test(req.path) ||
+    /^\/api\/edu\//.test(req.path) ||
+    (req.path === '/api/coord/reports' && req.method === 'POST')
+  )) {
+    return res.status(403).json({ error: 'Forbidden: Education panel access is limited to education work.' });
+  }
+
+  // Coordinator can access internship endpoints plus the coordination workspace.
   if (session.role === 'coordinator' && !(
+    coordShared ||
     /^\/api\/internships(?:\/|$)/.test(req.path) ||
     req.path === '/api/admin/logout' ||
     req.path === '/api/student/accounts' ||
@@ -272,7 +301,7 @@ function requireAdmin(
   }
 
   if (session.role === 'secretary') {
-    const allowedPath = new Set(['/api/admin/logout','/api/members','/api/volunteers','/api/secretary/records','/api/secretary/member-requests','/api/secretary/documents']).has(req.path) ||
+    const allowedPath = (req.path === '/api/coord/reports' && req.method === 'POST') || new Set(['/api/admin/logout','/api/members','/api/volunteers','/api/secretary/records','/api/secretary/member-requests','/api/secretary/documents']).has(req.path) ||
       /^\/api\/secretary\/documents\/\d+\/download$/.test(req.path) ||
       /^\/api\/volunteers\/\d+\/photo$/.test(req.path) ||
       /^\/api\/sac(?:\/|$)/.test(req.path); // AK-SAC Module (admin + secretary only; checked again inside the module)
@@ -282,11 +311,13 @@ function requireAdmin(
     if (req.path === '/api/secretary/member-requests' && req.method !== 'POST') return res.status(403).json({ error: 'This Secretariat action is not permitted.' });
   }
 
-  if (!['admin','coordinator','treasurer','secretary'].includes(session.role) || (session.role === 'treasurer' && req.path !== '/api/admin/logout')) {
+  if (!['admin','coordinator','treasurer','secretary','education'].includes(session.role) || (session.role === 'treasurer' && req.path !== '/api/admin/logout')) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
   req.userRole = session.role;
+  req.userName = session.user || session.role;
+  if (global.nsfPanels) global.nsfPanels.afterRequest(req, res);
   next();
 }
 
@@ -294,6 +325,14 @@ function requireAdmin(
    STUDENT IMPACT SUITE ROUTES
    ========================================================= */
 // Register after requireAdmin is defined so all admin routes use the same session auth.
+require('./nsf-panels-routes')({
+  app, pool, requireAdmin, authLimiter, sessions, SESSION_TTL_MS, ADMIN_PASSWORD,
+  envCreds: {
+    coordinator: { u: COORDINATOR_USERNAME, p: COORDINATOR_PASSWORD },
+    secretary: { u: SECRETARY_USERNAME, p: SECRETARY_PASSWORD },
+    treasurer: { u: TREASURER_USERNAME, p: TREASURER_PASSWORD }
+  }
+});
 const registerStudentImpactRoutes = require('./student-impact-routes');
 registerStudentImpactRoutes({ app, pool, requireAdmin, publicFormLimiter });
 
@@ -321,7 +360,7 @@ app.post(
         crypto.randomBytes(24)
           .toString('hex');
 
-      sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS, role: 'admin' });
+      sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS, role: 'admin', user: String(ADMIN_USERNAME) });
 
       return res.json({ token, role: 'admin' });
 
@@ -336,57 +375,7 @@ app.post(
 );
 
 
-/* =========================================================
-   COORDINATOR LOGIN — internship-only access
-   ========================================================= */
-app.post('/api/coordinator/login', authLimiter, (req, res) => {
-  const { username, password } = req.body || {};
-  if (!COORDINATOR_USERNAME || !COORDINATOR_PASSWORD) {
-    return res.status(503).json({ error: 'Coordinator account is not configured. Set COORDINATOR_USERNAME and COORDINATOR_PASSWORD in Hostinger Environment.' });
-  }
-  if (username !== COORDINATOR_USERNAME || password !== COORDINATOR_PASSWORD) {
-    return res.status(401).json({ error: 'Invalid coordinator username or password' });
-  }
-  const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS, role: 'coordinator' });
-  return res.json({ token, role: 'coordinator' });
-});
-
-
-/* =========================================================
-   SECRETARY LOGIN — least-privilege Secretariat workspace
-   ========================================================= */
-app.post('/api/secretary/login', authLimiter, (req, res) => {
-  const { username, password } = req.body || {};
-  if (!SECRETARY_USERNAME || !SECRETARY_PASSWORD) {
-    return res.status(503).json({ error: 'General Secretary account is not configured. Set SECRETARY_USERNAME and SECRETARY_PASSWORD in Hostinger Environment.' });
-  }
-  if (String(username || '').trim() !== SECRETARY_USERNAME || String(password || '') !== SECRETARY_PASSWORD) {
-    return res.status(401).json({ error: 'Invalid General Secretary username or password.' });
-  }
-  const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS, role: 'secretary' });
-  return res.json({ token, role: 'secretary' });
-});
-
-
-/* =========================================================
-   TREASURER LOGIN — finance-only access
-   Username is fixed to NISHASEVA; password is configured privately in Hostinger.
-   ========================================================= */
-app.post('/api/treasurer/login', authLimiter, (req, res) => {
-  const { username, password } = req.body || {};
-  if (!TREASURER_PASSWORD) {
-    return res.status(503).json({ error: 'Treasurer account is not configured. Set TREASURER_PASSWORD in Hostinger Environment.' });
-  }
-  if (String(username || '').trim() !== TREASURER_USERNAME || String(password || '') !== TREASURER_PASSWORD) {
-    return res.status(401).json({ error: 'Invalid Treasurer username or password.' });
-  }
-  const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS, role: 'treasurer' });
-  return res.json({ token, role: 'treasurer' });
-});
-
+/* Coordinator / Secretary / Treasurer / Education logins now live in nsf-panels-routes.js (/api/panel/login + legacy paths). */
 
 /* =========================================================
    ADMIN LOGOUT
@@ -5095,7 +5084,13 @@ function financeSession(req, res, next) {
   if (!['admin', 'treasurer'].includes(session.role)) {
     return res.status(403).json({ error: 'Finance access denied.' });
   }
+  if (global.nsfPanels && !global.nsfPanels.isEnabled(session.role)) {
+    sessions.delete(token);
+    return res.status(403).json({ error: 'यह पैनल मास्टर एडमिन ने बंद किया है। / This panel is disabled by the Master Admin.', panelDisabled: true });
+  }
   req.userRole = session.role;
+  req.userName = session.user || session.role;
+  if (global.nsfPanels) global.nsfPanels.afterRequest(req, res);
   req.financeToken = token;
   next();
 }
@@ -5640,6 +5635,9 @@ app.get('/api/admin/jansamadhan/:id/timeline',requireAdmin,async(req,res)=>{
  try{await janSamadhanReady;const q=await pool.query('SELECT status,note,actor,created_at FROM nsf_jansamadhan_timeline WHERE case_id=$1 ORDER BY created_at',[req.params.id]);res.json({timeline:q.rows});}
  catch(e){console.error('JanSamadhan timeline error:',e.message);res.status(500).json({error:'Timeline unavailable.'});}
 });
+
+process.on('uncaughtException', (e) => { console.error('UNCAUGHT', e); if (global.nsfPanels) global.nsfPanels.logError('process', '', '', '', 500, 'uncaughtException: ' + (e && e.message)); });
+process.on('unhandledRejection', (e) => { console.error('UNHANDLED REJECTION', e); if (global.nsfPanels) global.nsfPanels.logError('process', '', '', '', 500, 'unhandledRejection: ' + (e && e.message ? e.message : e)); });
 
 const server = app.listen(PORT, () => {
   console.log('======================================');
