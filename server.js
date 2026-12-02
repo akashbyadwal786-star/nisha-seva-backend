@@ -4710,6 +4710,8 @@ app.post('/api/donations/create-order', publicFormLimiter, async(req,res)=>{
    const panOk=/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panIn)?panIn:null;
    const wallIn=req.body.wall===true||req.body.wall==='true';
    if(panOk||addrIn||wallIn) await pool.query('UPDATE donations SET donor_pan=$2,donor_address=$3,show_on_wall=$4 WHERE order_id=$1',[orderId,panOk,addrIn||null,wallIn]);
+   const fSlug=String(req.body.fundraiser||'').trim().slice(0,90);
+   if(fSlug) await pool.query("UPDATE donations SET fundraiser_id=(SELECT id FROM nsf_fundraisers WHERE slug=$2 AND status='APPROVED') WHERE order_id=$1",[orderId,fSlug]);
   }catch(extraErr){ console.error('DONATION EXTRA FIELDS (non-fatal):',extraErr.message); }
   const created=await cashfreeRequest(`${CASHFREE_BASE}/orders`,{method:'POST',body:JSON.stringify({order_id:orderId,order_amount:amount,order_currency:'INR',customer_details:{customer_id:customerId,customer_name:name,customer_email:email||undefined,customer_phone:phone},order_meta:{return_url:`${DONATION_SITE_URL}/?order_id={order_id}#donate`,notify_url:`${PUBLIC_BASE_URL}/api/donations/webhook`},order_note:'Donation to Nisha Seva Foundation'})});
   res.json({ok:true,orderId,paymentSessionId:created.payment_session_id,mode:CASHFREE_MODE});
@@ -4780,6 +4782,7 @@ app.get('/api/admin/donations',requireAdmin,async(req,res)=>{
 
 /* Monthly giving, transparency, donor dashboard, WhatsApp notices, premium 80G receipt, AKM-SM summary */
 require('./nsf-growth-routes')({
+  getCommunityReady: () => communityRequestsTableReady,
   app, pool, requireAdmin, publicFormLimiter, cashfreeRequest, CASHFREE_BASE, CASHFREE_MODE,
   PUBLIC_BASE_URL, DONATION_SITE_URL, donationsTableReady
 });
