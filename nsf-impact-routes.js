@@ -39,14 +39,19 @@ module.exports = function registerImpact(o) {
   /* ---------------- public: impact feed + villages ---------------- */
   app.get('/api/public/impact', async (req, res) => {
     try {
+      const payload = await (global.nsfMemo || ((k, t, f) => f()))('publicImpactFeed', 60000, async () => {
       await tablesReady;
-      const u = await pool.query('SELECT id,title,body,photo_url,village,created_at FROM nsf_updates WHERE published=TRUE ORDER BY created_at DESC LIMIT 12');
-      const v = await pool.query('SELECT id,name,district,lat,lng,families,summary,photo_url FROM nsf_villages WHERE published=TRUE ORDER BY families DESC, name LIMIT 200');
-      res.set('Cache-Control', 'public, max-age=120').json({
+      const [u, v] = await Promise.all([
+        pool.query('SELECT id,title,body,photo_url,village,created_at FROM nsf_updates WHERE published=TRUE ORDER BY created_at DESC LIMIT 12'),
+        pool.query('SELECT id,name,district,lat,lng,families,summary,photo_url FROM nsf_villages WHERE published=TRUE ORDER BY families DESC, name LIMIT 200')
+      ]);
+      return ({
         updates: u.rows.map((x) => ({ id: x.id, title: x.title, body: x.body, photo: publicUrl(x.photo_url), village: x.village || '', date: fmtDate(x.created_at) })),
         villages: v.rows.map((x) => ({ id: x.id, name: x.name, district: x.district || '', lat: Number(x.lat), lng: Number(x.lng), families: x.families, summary: x.summary || '', photo: publicUrl(x.photo_url) })),
         stats: { villages: v.rows.length, families: v.rows.reduce((a, x) => a + x.families, 0) }
       });
+      });
+      res.set('Cache-Control', 'public, max-age=120').json(payload);
     } catch (e) { console.error('IMPACT FEED ERROR', e); res.json({ updates: [], villages: [], stats: { villages: 0, families: 0 } }); }
   });
 
