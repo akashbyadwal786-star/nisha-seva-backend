@@ -4700,6 +4700,35 @@ function flipface(el){
    cl.onclick=function(){m.remove()};m.onclick=function(e){if(e.target===m)m.remove()};
    box.appendChild(hd);box.appendChild(pr);box.appendChild(cl);m.appendChild(box);document.body.appendChild(m);
   }
+  /* ---- Analytics ---- */
+  var an=S.analytics||{};
+  if(has(an,'gaId')&&/^(G|GT|AW)-[A-Z0-9]{4,14}$|^GTM-[A-Z0-9]{4,10}$/.test(an.gaId)&&!window.__nsfGa){
+   window.__nsfGa=1;
+   try{
+    if(/^GTM-/.test(an.gaId)){
+     window.dataLayer=window.dataLayer||[];window.dataLayer.push({'gtm.start':Date.now(),event:'gtm.js'});
+     var gs=document.createElement('script');gs.async=true;gs.src='https://www.googletagmanager.com/gtm.js?id='+encodeURIComponent(an.gaId);document.head.appendChild(gs);
+    }else{
+     window.dataLayer=window.dataLayer||[];window.gtag=function(){window.dataLayer.push(arguments)};
+     window.gtag('js',new Date());window.gtag('config',an.gaId);
+     var gs2=document.createElement('script');gs2.async=true;gs2.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(an.gaId);document.head.appendChild(gs2);
+    }
+   }catch(e){}
+  }
+  /* ---- Announcement banner ---- */
+  var an2=S.announcement||{};
+  if(an2.enabled===true&&has(an2,'text')&&mt.enabled!==true){
+   var key='nsfAnn:'+an2.text.length+':'+an2.text.slice(0,24),seen=false;try{seen=sessionStorage.getItem(key)==='1'}catch(e){}
+   if(!seen){
+    var bar=document.createElement('div');bar.setAttribute('role','region');bar.setAttribute('aria-label','Announcement');
+    bar.style.cssText='position:relative;z-index:50;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:9px 44px 9px 14px;background:linear-gradient(90deg,#0b3a2a,#146b4a);color:#fff;font-weight:700;font-size:.9rem;text-align:center;line-height:1.4';
+    var tx=document.createElement('span');tx.textContent='📣 '+an2.text;bar.appendChild(tx);
+    if(has(an2,'link')){var lk=document.createElement('a');lk.href=an2.link;lk.target='_blank';lk.rel='noopener noreferrer';lk.textContent=has(an2,'linkLabel')?an2.linkLabel:'जानकारी देखें';lk.style.cssText='background:#ffd978;color:#1a1405;padding:5px 12px;border-radius:999px;text-decoration:none;font-weight:800';bar.appendChild(lk)}
+    var x=document.createElement('button');x.type='button';x.setAttribute('aria-label','बंद करें');x.textContent='✕';x.style.cssText='position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;color:#fff;font-size:1.1rem;cursor:pointer;padding:8px';
+    x.onclick=function(){bar.remove();try{sessionStorage.setItem(key,'1')}catch(e){}};bar.appendChild(x);
+    document.body.insertBefore(bar,document.body.firstChild);
+   }
+  }
   /* ---- Maintenance ---- */
   if(mt.enabled===true){
    var isAdmin=false;try{isAdmin=!!localStorage.getItem('nisha_token')}catch(e){}
