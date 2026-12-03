@@ -4832,7 +4832,20 @@ app.get('/api/admin/donations',requireAdmin,async(req,res)=>{
 
 /* Monthly giving, transparency, donor dashboard, WhatsApp notices, premium 80G receipt, AKM-SM summary */
 /* Website Settings Engine (additive; separate file, fails safe) */
-try { require('./nsf-settings-routes')({ app, pool, requireAdmin }); }
+try {
+  require('./nsf-settings-routes')({
+    app, pool, requireAdmin,
+    getMailTransport: () => getMailTransport(),
+    healthInfo: () => ({
+      cashfree: { configured: !!(process.env.CASHFREE_APP_ID && process.env.CASHFREE_SECRET_KEY), mode: String(process.env.CASHFREE_MODE || 'sandbox').toLowerCase() },
+      smtp: { configured: !!(process.env.SMTP_USER && process.env.SMTP_PASS) },
+      whatsapp: { configured: !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID) },
+      supabase: { configured: !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) },
+      cors: { configured: !!process.env.ALLOWED_ORIGINS },
+      publicBaseUrl: { configured: !!process.env.PUBLIC_BASE_URL }
+    })
+  });
+}
 catch (settingsInitError) { console.error('nsf-settings-routes failed to load:', settingsInitError); }
 
 require('./nsf-growth-routes')({
