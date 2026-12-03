@@ -38,6 +38,14 @@ const SCHEMA = {
       privacy: { t: 'long', max: 20000 }, terms: { t: 'long', max: 20000 }, refund: { t: 'long', max: 20000 }
     }
   },
+  analytics: {
+    title: 'Analytics', fields: { gaId: { t: 'gaid' } }
+  },
+  announcement: {
+    title: 'Announcement Banner', fields: {
+      enabled: { t: 'bool' }, text: { t: 'text', max: 300 }, linkLabel: { t: 'text', max: 40 }, link: { t: 'url' }
+    }
+  },
   maintenance: {
     title: 'Maintenance Mode', fields: {
       enabled: { t: 'bool' }, message: { t: 'text', max: 400 }, backAt: { t: 'text', max: 80 }
@@ -62,6 +70,11 @@ function cleanValue(def, raw) {
   }
   if (def.t === 'url') {
     if (!/^https:\/\/[^\s<>"']+$/i.test(v) || v.length > 600) throw new Error('लिंक https:// से शुरू होना चाहिए');
+    return v;
+  }
+  if (def.t === 'gaid') {
+    v = v.toUpperCase();
+    if (!/^(G|GT|AW)-[A-Z0-9]{4,14}$/.test(v) && !/^GTM-[A-Z0-9]{4,10}$/.test(v)) throw new Error('ID सही नहीं है (जैसे G-ABC123XYZ)');
     return v;
   }
   if (def.t === 'long') return v.slice(0, max);
@@ -159,7 +172,7 @@ Payment gateway या बैंक द्वारा कटे गए शु�
 };
 
 module.exports = function registerSettings(o) {
-  const { app, pool, requireAdmin } = o;
+  const { app, pool, requireAdmin, getMailTransport, healthInfo } = o;
   const KEY = 'site_settings';
   let cache = { at: 0, value: null };
 
@@ -298,6 +311,49 @@ module.exports = function registerSettings(o) {
       log(req, 'Settings restored · ' + section, 'from #' + id);
       res.json({ ok: true, section, version });
     } catch (e) { console.error('restore settings:', e); res.status(500).json({ error: 'Restore नहीं हो सका।' }); }
+  });
+
+  /* ---------- System Health (read-only; never returns a secret) ---------- */
+  app.get('/api/site-settings/health', requireAdmin, guard, async (req, res) => {
+    const out = { ok: true, time: new Date().toISOString(), node: process.version, uptimeMin: Math.round(process.uptime() / 60), memoryMb: Math.round(process.memoryUsage().rss / 1048576), db: { ok: false, ms: null } };
+    try { const t = Date.now(); await pool.query('SELECT 1'); out.db = { ok: true, ms: Date.now() - t }; } catch (e) { out.db = { ok: false, ms: null, error: String(e.message || e).slice(0, 120) }; }
+    try { out.config = typeof healthInfo === 'function' ? healthInfo() : {}; } catch (_) { out.config = {}; }
+    try { const r = await readAll(); out.settingsUpdatedAt = r.updatedAt; } catch (_) {}
+    res.set('Cache-Control', 'no-store').json(out);
+  });
+
+  /* ---------- Email: status + test mail (password is never returned) ---------- */
+  const maskEmail = (e) => { e = String(e || ''); const i = e.indexOf('@'); return i > 1 ? e.slice(0, 2) + '***' + e.slice(i) : (e ? '***' : ''); };
+  app.get('/api/site-settings/email-status', requireAdmin, guard, (req, res) => {
+    res.set('Cache-Control', 'no-store').json({
+      ok: true,
+      host: process.env.SMTP_HOST || 'smtp.hostinger.com (default)',
+      port: Number(process.env.SMTP_PORT || 465),
+      user: maskEmail(process.env.SMTP_USER), userSet: !!process.env.SMTP_USER,
+      passSet: !!process.env.SMTP_PASS,
+      from: process.env.SMTP_FROM ? maskEmail(String(process.env.SMTP_FROM).replace(/^.*</, '').replace(/>.*$/, '')) : '(SMTP_USER इस्तेमाल होगा)'
+    });
+  });
+  let lastTest = 0;
+  app.post('/api/site-settings/email-test', requireAdmin, guard, async (req, res) => {
+    try {
+      if (typeof getMailTransport !== 'function') return res.status(501).json({ error: 'Mail सेवा उपलब्ध नहीं है।' });
+      if (!process.env.SMTP_USER || !process.env.SMTP_PASS) return res.status(400).json({ error: 'SMTP_USER / SMTP_PASS Hostinger environment में सेट नहीं हैं।' });
+      if (Date.now() - lastTest < 20000) return res.status(429).json({ error: '20 सेकंड रुककर दोबारा कोशिश करें।' });
+      const to = String((req.body || {}).to || process.env.SMTP_USER).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 160) return res.status(400).json({ error: 'Email सही नहीं है।' });
+      lastTest = Date.now();
+      await getMailTransport().sendMail({
+        from: process.env.SMTP_FROM || process.env.SMTP_USER, to,
+        subject: 'Nisha Seva Foundation — Test Email',
+        text: 'यह Nisha Seva Foundation Website Settings से भेजा गया test email है। अगर आपको यह मिला, तो email भेजना ठीक चल रहा है।'
+      });
+      log(req, 'Test email sent', maskEmail(to));
+      res.json({ ok: true, message: 'Test email भेज दिया गया: ' + maskEmail(to) });
+    } catch (e) {
+      console.error('email-test:', e.message);
+      res.status(502).json({ error: 'Email नहीं भेजा जा सका: ' + String(e.message || 'SMTP error').slice(0, 160) });
+    }
   });
 
   app.get('/api/site-settings/export', requireAdmin, guard, async (req, res) => {
