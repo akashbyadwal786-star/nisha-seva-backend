@@ -4642,6 +4642,87 @@ function flipface(el){
  if(document.readyState==='complete')start();else addEventListener('load',start);
 })();
 </script>
+<script id="nsf-site-settings-js">
+/* Website Settings (Master Admin) — applied safely: any failure leaves the page exactly as built. */
+(function(){
+ try{
+  var base=(window.NISHA_API_URL||'https://api.nishasevafoundation.org').replace(/\/$/,'');
+  var ctl=('AbortController' in window)?new AbortController():null,timer=setTimeout(function(){try{ctl&&ctl.abort()}catch(e){}},5000);
+  fetch(base+'/api/public/site-settings',ctl?{signal:ctl.signal}:{}).then(function(r){return r.ok?r.json():null}).then(function(j){
+   clearTimeout(timer);
+   if(!j||!j.ok||!j.settings)return;
+   try{apply(j.settings)}catch(e){console.warn('site-settings',e)}
+  }).catch(function(){clearTimeout(timer)});
+ }catch(e){}
+ function q(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}
+ function has(o,k){return o&&typeof o[k]==='string'&&o[k].trim()!==''}
+ function meta(sel,attr,val,create){var m=document.querySelector(sel);if(!m&&create){m=document.createElement('meta');var p=sel.match(/\[(\w+(?::\w+)?)="([^"]+)"\]/);if(p)m.setAttribute(p[1],p[2]);document.head.appendChild(m)}if(m)m.setAttribute(attr,val)}
+ function apply(S){
+  var g=S.general||{},h=S.header||{},f=S.footer||{},so=S.social||{},seo=S.seo||{},lg=S.legal||{},mt=S.maintenance||{};
+  /* ---- General ---- */
+  if(has(g,'phone')){var digits=g.phone.replace(/[^\d+]/g,'');var pretty=g.phone;
+   q('a[href^="tel:+917568660017"]').forEach(function(a){a.href='tel:'+digits;if(/75686|7568660017/.test(a.textContent.replace(/\s/g,'')+a.textContent))a.textContent=pretty})}
+  if(has(g,'whatsapp')){var wd=g.whatsapp.replace(/\D/g,'');q('a[href*="wa.me/917568660017"]').forEach(function(a){a.href=a.href.replace('917568660017',wd)})}
+  if(has(g,'email')){q('a[href^="mailto:nishasevafoundation@gmail.com"]').forEach(function(a){a.href=a.href.replace('nishasevafoundation@gmail.com',g.email);if(a.textContent.indexOf('@')>-1)a.textContent=g.email})}
+  if(has(g,'address')){q('footer#contact span, footer#contact p').forEach(function(n){if(/Vinayak Vihar/.test(n.textContent)&&n.children.length===0)n.textContent=g.address})}
+  var foot=document.querySelector('footer#contact');
+  if(has(g,'regNumbers')&&foot){var rp=document.createElement('p');rp.style.cssText='font-size:.82rem;opacity:.85;margin:10px 0 0';rp.textContent=g.regNumbers;var a1=foot.querySelector('.foot-grid>div p');if(a1)a1.parentNode.appendChild(rp)}
+  if(has(g,'orgName')){q('.logo img[alt*="Nisha Seva"]').forEach(function(i){i.alt=g.orgName+' Logo'});meta('meta[property="og:site_name"]','content',g.orgName,false)}
+  /* ---- Header ---- */
+  if(has(h,'donateLabel'))q('#site-header .donate-btn').forEach(function(b){b.textContent=h.donateLabel});
+  if(has(h,'adminLabel'))q('.admin-login-btn,.nsf-admin-link').forEach(function(a){a.textContent=(a.classList.contains('nsf-admin-link')?'👤 ':'👤 ')+h.adminLabel});
+  if(h.showAdminButton===false){var st=document.createElement('style');st.textContent='.admin-login-btn,.nsf-admin-link,.nsf-admin-ico{display:none!important}';document.head.appendChild(st)}
+  /* ---- Footer ---- */
+  if(has(f,'about')&&foot){var ab=foot.querySelector('.foot-grid>div:first-child>p');if(ab)ab.textContent=f.about}
+  if(has(f,'copyright')&&foot){var c=document.createElement('div');c.style.cssText='text-align:center;padding:16px 0 4px;font-size:.85rem;opacity:.9;position:relative;z-index:1';c.textContent=f.copyright;(foot.querySelector('.wrap')||foot).appendChild(c)}
+  /* ---- Social ---- */
+  var map={Instagram:so.instagram,Facebook:so.facebook,YouTube:so.youtube,X:so.twitter};
+  Object.keys(map).forEach(function(n){if(has(so,{Instagram:'instagram',Facebook:'facebook',YouTube:'youtube',X:'twitter'}[n]))q('.social-row a[data-name="'+n+'"]').forEach(function(a){a.href=map[n]})});
+  if(has(so,'linkedin')){var row=document.querySelector('.social-row');if(row&&!row.querySelector('[data-name="LinkedIn"]')){var li=document.createElement('a');li.className='socialLink';li.setAttribute('data-name','LinkedIn');li.setAttribute('aria-label','LinkedIn');li.href=so.linkedin;li.target='_blank';li.rel='noopener noreferrer';li.textContent='in';li.style.fontWeight='800';row.appendChild(li)}}
+  /* ---- SEO ---- */
+  if(has(seo,'title')){document.title=seo.title;meta('meta[property="og:title"]','content',seo.title,false)}
+  if(has(seo,'description')){meta('meta[name="description"]','content',seo.description,true);meta('meta[property="og:description"]','content',seo.description,false)}
+  if(has(seo,'keywords'))meta('meta[name="keywords"]','content',seo.keywords,true);
+  if(has(seo,'ogImage'))meta('meta[property="og:image"]','content',seo.ogImage,false);
+  /* ---- Legal ---- */
+  var docs=[['privacy','Privacy Policy'],['terms','Terms & Conditions'],['refund','Refund Policy']].filter(function(d){return has(lg,d[0])});
+  if(docs.length&&foot){
+   var bar=document.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:14px;justify-content:center;padding:14px 0 0;position:relative;z-index:1';
+   docs.forEach(function(d){var b=document.createElement('button');b.type='button';b.textContent=d[1];b.style.cssText='background:none;border:0;color:#fff;text-decoration:underline;cursor:pointer;font:inherit;font-size:.88rem;padding:6px';b.onclick=function(){openLegal(d[1],lg[d[0]])};bar.appendChild(b)});
+   (foot.querySelector('.wrap')||foot).appendChild(bar);
+  }
+  function openLegal(title,text){
+   var m=document.createElement('div');m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.style.cssText='position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+   var box=document.createElement('div');box.style.cssText='background:#fff;color:#1b1b1b;max-width:760px;width:100%;max-height:86vh;overflow:auto;border-radius:16px;padding:22px';
+   var hd=document.createElement('h2');hd.textContent=title;hd.style.margin='0 0 12px';
+   var pr=document.createElement('div');pr.textContent=text;pr.style.cssText='white-space:pre-wrap;line-height:1.6;font-size:.95rem';
+   var cl=document.createElement('button');cl.type='button';cl.textContent='✕ बंद करें';cl.style.cssText='margin-top:16px;padding:10px 18px;border-radius:10px;border:0;background:#f5b52e;font-weight:800;cursor:pointer';
+   cl.onclick=function(){m.remove()};m.onclick=function(e){if(e.target===m)m.remove()};
+   box.appendChild(hd);box.appendChild(pr);box.appendChild(cl);m.appendChild(box);document.body.appendChild(m);
+  }
+  /* ---- Maintenance ---- */
+  if(mt.enabled===true){
+   var isAdmin=false;try{isAdmin=!!localStorage.getItem('nisha_token')}catch(e){}
+   var text=has(mt,'message')?mt.message:'हम थोड़े रखरखाव के कारण कुछ समय के लिए बंद हैं। जल्द वापस आएँगे।';
+   if(isAdmin){
+    var bn=document.createElement('div');bn.style.cssText='position:fixed;left:0;right:0;top:0;z-index:100000;background:#e0a100;color:#1a1405;font-weight:800;text-align:center;padding:6px 10px;font-size:.85rem';
+    bn.textContent='🛠 Maintenance Mode चालू है (आम visitors को बंद दिखता है; आप admin होने से site देख पा रहे हैं)';document.body.appendChild(bn);
+   }else{
+    var ov=document.createElement('div');ov.setAttribute('role','alertdialog');ov.setAttribute('aria-modal','true');
+    ov.style.cssText='position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#0b3a2a,#06261c);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px';
+    var in1=document.createElement('div');in1.style.maxWidth='560px';
+    var ic=document.createElement('div');ic.textContent='🛠';ic.style.fontSize='3rem';
+    var t1=document.createElement('h1');t1.textContent=has(g,'orgName')?g.orgName:'Nisha Seva Foundation';t1.style.cssText='margin:10px 0;font-size:1.8rem';
+    var t2=document.createElement('p');t2.textContent=text;t2.style.cssText='font-size:1.05rem;line-height:1.6';
+    in1.appendChild(ic);in1.appendChild(t1);in1.appendChild(t2);
+    if(has(mt,'backAt')){var t3=document.createElement('p');t3.textContent='⏰ '+mt.backAt;t3.style.cssText='font-weight:800;color:#ffd978';in1.appendChild(t3)}
+    if(has(g,'phone')||true){var ph=has(g,'phone')?g.phone:'+91 75686 60017';var t4=document.createElement('p');t4.style.opacity='.85';t4.textContent='संपर्क: '+ph;in1.appendChild(t4)}
+    ov.appendChild(in1);document.body.appendChild(ov);document.documentElement.style.overflow='hidden';
+   }
+  }
+ }
+})();
+</script>
 </body>
 <style id="nsf-forms-open-fix">
 /* Ensure legacy form sections become visible inside their popup */
