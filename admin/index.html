@@ -4644,9 +4644,10 @@ async function downloadSevenPageInternshipPDF(data){
     const dividerY=y-94;
     page.drawLine({start:{x:margin,y:dividerY},end:{x:W-margin,y:dividerY},thickness:1.2,color:green});
     // Student-uploaded image/signature previews, if supplied. NGO seal/signature space intentionally left blank.
-    async function embedDataImage(dataUrl){if(!dataUrl||!String(dataUrl).startsWith('data:image/'))return null;const bytes=nsfB64Bytes(dataUrl);if(!bytes)return null;try{return String(dataUrl).startsWith('data:image/png')?await out.embedPng(bytes):await out.embedJpg(bytes);}catch(_){return null;}}
+    async function nsfToJpegDataUrl(src){return new Promise(res=>{try{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{try{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0);res(c.toDataURL('image/jpeg',.9));}catch(_){res('');}};im.onerror=()=>res('');im.src=src;}catch(_){res('');}});}
+    async function embedDataImage(dataUrl){if(!dataUrl)return null;dataUrl=String(dataUrl);const isPng=dataUrl.startsWith('data:image/png'),isJpg=/^data:image\/jpe?g/.test(dataUrl);if(!isPng&&!isJpg){dataUrl=await nsfToJpegDataUrl(dataUrl);if(!dataUrl)return null;}const bytes=nsfB64Bytes(dataUrl);if(!bytes)return null;try{return dataUrl.startsWith('data:image/png')?await out.embedPng(bytes):await out.embedJpg(bytes);}catch(_){return null;}}
     let photo=await embedDataImage(data.studentPhoto), ssig=await embedDataImage(data.studentSignature);
-    if(photo){page.drawImage(photo,{x:W-margin-68,y:H-125,width:58,height:72});page.drawText('STUDENT PHOTO',{x:W-margin-68,y:H-132,size:6.2,font:bold,color:muted});}
+    if(photo){page.drawRectangle({x:W-margin-70,y:H-127,width:62,height:76,color:rgb(1,1,1)});page.drawImage(photo,{x:W-margin-68,y:H-125,width:58,height:72});page.drawText('STUDENT PHOTO',{x:W-margin-68,y:H-132,size:6.2,font:bold,color:muted});}
     const sigTop=dividerY-24;
     const sigGap=10;
     const sigColW=(W-2*margin)/3;
@@ -4814,6 +4815,9 @@ async function downloadInternshipApplication(id){
    referenceNo:x.referenceNo||x.applicationReference||('NSF-INT-'+x.id),
    documents:Array.isArray(x.documents)?x.documents:[]
  };
+ let ph=internshipPhotoValue(x);
+ if(!ph){try{ph=await loadInternshipPhoto(id);}catch(_){}}
+ if(ph)data.studentPhoto=ph;
  return downloadSevenPageInternshipPDF(data);
 }
 async function renderInternshipDocuments(){
