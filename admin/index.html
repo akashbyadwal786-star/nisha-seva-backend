@@ -6705,3 +6705,140 @@ window.renderSiteSettings=function(){
 };
 })();
 </script>
+
+<style id="nsf-ws-css">
+.nsf-ws{margin-top:4px}
+.nsf-ws-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.nsf-ws-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.nsf-ws-tabs button{min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid rgba(128,140,160,.5);background:rgba(128,140,160,.12);color:inherit;font-weight:700;cursor:pointer}
+.nsf-ws-tabs button[aria-pressed="true"]{background:#f5b52e;color:#1a1405;border-color:#f5b52e}
+.nsf-ws-search{flex:1 1 220px;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid rgba(128,140,160,.5);background:transparent;color:inherit}
+.nsf-ws-field{display:block;margin:12px 0}
+.nsf-ws-field b{display:block;margin-bottom:5px;font-size:.92rem}
+.nsf-ws-field small{display:block;opacity:.7;margin-top:4px}
+.nsf-ws-field input[type=text],.nsf-ws-field textarea{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid rgba(128,140,160,.55);background:rgba(255,255,255,.04);color:inherit;font:inherit}
+.nsf-ws-field textarea{min-height:110px;resize:vertical}
+.nsf-ws-field.hide{display:none}
+.nsf-ws-sw{display:flex;align-items:center;gap:10px;font-weight:700}
+.nsf-ws-sw input{width:22px;height:22px}
+.nsf-ws-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+.nsf-ws-actions button,.nsf-ws-bar button{min-height:42px;padding:9px 16px;border-radius:10px;cursor:pointer;font-weight:800}
+.nsf-ws-msg{min-height:22px;margin-top:8px;font-size:.9rem}
+.nsf-ws-msg.ok{color:#2e9e5b}.nsf-ws-msg.err{color:#d9534f}
+.nsf-ws-dirty{display:none;font-size:.8rem;font-weight:800;color:#e0a100}
+.nsf-ws-dirty.on{display:inline}
+.nsf-ws-hist{display:grid;gap:8px;margin-top:10px}
+.nsf-ws-hist div{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid rgba(128,140,160,.35)}
+.nsf-ws-warn{padding:10px 12px;border-radius:10px;background:rgba(224,161,0,.14);border:1px solid rgba(224,161,0,.5);margin:10px 0;font-size:.9rem}
+.nsf-ws-modal{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.nsf-ws-modal>div{max-width:440px;width:100%;background:#fff;color:#111;border-radius:14px;padding:20px}
+.nsf-ws-modal .row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+</style>
+<script id="nsf-ws-js">
+(function(){
+var LABELS={
+ general:{_t:'🏢 General',_d:'संगठन की बुनियादी जानकारी। खाली छोड़ने पर site अपना पुराना text ही दिखाएगी।',orgName:['संगठन का नाम','Nisha Seva Foundation'],tagline:['Tagline','एक पंक्ति का परिचय'],phone:['फ़ोन (call बटन)','+91 75686 60017'],whatsapp:['WhatsApp नंबर','+91…'],email:['Email','name@example.org'],address:['पता','पूरा पता'],regNumbers:['Registration / 12A / 80G नंबर','जैसे: 12A: …, 80G: …']},
+ header:{_t:'🧭 Header',_d:'ऊपर की पट्टी के बटनों के नाम।',donateLabel:['Donate बटन का नाम','Donate Now'],adminLabel:['Admin Login बटन का नाम','Admin Login'],showAdminButton:['Header में Admin Login बटन दिखाएँ','']},
+ footer:{_t:'🦶 Footer',_d:'Footer का परिचय और copyright पंक्ति।',about:['Footer परिचय','संस्था का छोटा परिचय'],copyright:['Copyright पंक्ति','© 2026 Nisha Seva Foundation']},
+ social:{_t:'🔗 Social Media',_d:'सिर्फ़ https:// वाले लिंक। भरा हुआ लिंक बदलेगा; खाली छोड़ने पर पुराना ही रहेगा।',instagram:['Instagram','https://instagram.com/…'],facebook:['Facebook','https://facebook.com/…'],youtube:['YouTube','https://youtube.com/…'],twitter:['X / Twitter','https://x.com/…'],linkedin:['LinkedIn','https://linkedin.com/…']},
+ seo:{_t:'🔎 SEO',_d:'Google और share करते समय दिखने वाला title, description और image।',title:['Page title','Nisha Seva Foundation | …'],description:['Description (160 अक्षर के आसपास)','संस्था का छोटा विवरण'],keywords:['Keywords (comma से अलग)','ngo jaipur, donate'],ogImage:['Share image लिंक (https)','https://…/og-image.jpg']},
+ legal:{_t:'⚖️ Legal',_d:'Privacy, Terms और Refund का text। भरने पर footer में उनके लिंक अपने-आप दिखेंगे।',privacy:['Privacy Policy','पूरा text'],terms:['Terms & Conditions','पूरा text'],refund:['Refund / Donation Policy','पूरा text']},
+ maintenance:{_t:'🛠 Maintenance',_d:'चालू करने पर public site पर रखरखाव का संदेश दिखेगा। Admin पैनल हमेशा चलता रहेगा।',enabled:['Maintenance Mode चालू करें',''],message:['आगंतुकों को संदेश','हम जल्द वापस आएँगे।'],backAt:['वापसी का समय (वैकल्पिक)','जैसे: आज शाम 6 बजे']}
+};
+var ORDER=['general','header','footer','social','seo','legal','maintenance'];
+var st={schema:null,settings:{},tab:'general',dirty:false};
+function E(x){return typeof esc==='function'?esc(x):String(x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function confirmBox(title,text,okLabel){return new Promise(function(res){
+  var m=document.createElement('div');m.className='nsf-ws-modal';
+  m.innerHTML='<div role="dialog" aria-modal="true"><h3 style="margin:0 0 8px">'+E(title)+'</h3><div>'+E(text)+'</div><div class="row"><button type="button" data-n>रद्द करें</button><button type="button" data-y style="background:#f5b52e;border:0;font-weight:800">'+E(okLabel||'हाँ, करें')+'</button></div></div>';
+  document.body.appendChild(m);
+  m.querySelector('[data-n]').onclick=function(){m.remove();res(false)};
+  m.querySelector('[data-y]').onclick=function(){m.remove();res(true)};
+});}
+function msg(box,t,cls){var m=box.querySelector('.nsf-ws-msg');if(m){m.className='nsf-ws-msg '+(cls||'');m.textContent=t}}
+function setDirty(box,v){st.dirty=v;var d=box.querySelector('.nsf-ws-dirty');if(d)d.classList.toggle('on',v)}
+async function load(){var r=await api('/api/site-settings');st.schema=r.schema;st.settings=r.settings||{}}
+function formHtml(sec){
+  var L=LABELS[sec]||{},fields=(st.schema[sec]||{}).fields||{},cur=st.settings[sec]||{};
+  var h='<div class="small">'+E(L._d||'')+'</div>';
+  if(sec==='maintenance')h+='<div class="nsf-ws-warn">⚠ Maintenance चालू करने पर आम visitors को site की जगह संदेश दिखेगा। Donations भी रुक जाएँगे।</div>';
+  Object.keys(fields).forEach(function(k){
+    var f=fields[k],l=(L[k]||[k,''])[0],ph=(L[k]||['',''])[1],v=cur[k];
+    if(f.t==='bool'){
+      var on=(k==='showAdminButton')?(v!==false):!!v;
+      h+='<div class="nsf-ws-field" data-label="'+E(l)+'"><label class="nsf-ws-sw"><input type="checkbox" data-k="'+k+'"'+(on?' checked':'')+'> '+E(l)+'</label></div>';
+    }else if(f.t==='long'){
+      h+='<label class="nsf-ws-field" data-label="'+E(l)+'"><b>'+E(l)+'</b><textarea data-k="'+k+'" maxlength="'+(f.max||20000)+'" placeholder="'+E(ph)+'">'+E(v||'')+'</textarea></label>';
+    }else{
+      h+='<label class="nsf-ws-field" data-label="'+E(l)+'"><b>'+E(l)+'</b><input type="text" data-k="'+k+'" maxlength="'+(f.max||600)+'" value="'+E(v||'')+'" placeholder="'+E(ph)+'"></label>';
+    }
+  });
+  h+='<div class="nsf-ws-actions"><button type="button" data-save style="background:#f5b52e;border:0">💾 Save</button><button type="button" data-cancel>↩ Cancel</button><button type="button" data-reset>♻ Default पर लौटाएँ</button><span class="nsf-ws-dirty">● बिना सेव किए बदलाव</span></div><div class="nsf-ws-msg" role="status"></div>';
+  return h;
+}
+function collect(box,sec){
+  var o={},fields=(st.schema[sec]||{}).fields||{};
+  box.querySelectorAll('[data-k]').forEach(function(el){var k=el.getAttribute('data-k');o[k]=fields[k]&&fields[k].t==='bool'?el.checked:el.value});
+  return o;
+}
+async function historyHtml(){
+  var r=await api('/api/site-settings/history');var rows=r.rows||[];
+  if(!rows.length)return '<div class="small">अभी कोई बदलाव दर्ज नहीं हुआ।</div>';
+  return '<div class="nsf-ws-hist">'+rows.map(function(x){
+    var t=(LABELS[x.section]||{})._t||x.section;
+    return '<div><span><b>'+E(t)+'</b> · v'+x.version+' · '+E(x.action)+' · '+E(x.changed_by||'')+'<br><span class="small">'+E(new Date(x.at).toLocaleString('en-IN'))+(x.note?' · '+E(x.note):'')+'</span></span><button type="button" data-restore="'+x.id+'">↩ Restore</button></div>';
+  }).join('')+'</div>';
+}
+async function draw(box){
+  var tabs='<div class="nsf-ws-tabs">'+ORDER.map(function(s){return '<button type="button" data-tab="'+s+'" aria-pressed="'+(st.tab===s)+'">'+E((LABELS[s]||{})._t||s)+'</button>'}).join('')+'<button type="button" data-tab="history" aria-pressed="'+(st.tab==='history')+'">🕘 History</button></div>';
+  var body='';
+  if(st.tab==='history')body='<div class="small">हर बदलाव का रिकॉर्ड। किसी भी पुराने version को वापस लगा सकते हैं।</div>'+await historyHtml()+'<div class="nsf-ws-msg" role="status"></div>';
+  else body=formHtml(st.tab);
+  box.innerHTML='<div class="nsf-ws"><div class="nsf-ws-bar"><input class="nsf-ws-search" type="search" placeholder="🔎 Setting खोजें…"><button type="button" data-export>⬇ Export (JSON)</button></div>'+tabs+body+'</div>';
+  setDirty(box,false);
+}
+window.nsfRegisterSettingsSection({
+  id:'website-settings',icon:'🌐',title:'Website Settings (Master Admin)',
+  render:async function(box){
+    if(typeof currentRole!=='undefined'&&currentRole!=='admin'){box.closest('.nsf-ss-card').style.display='none';return}
+    box.innerHTML='<div class="small">Loading…</div>';
+    try{await load()}catch(e){box.innerHTML='<div class="nsf-ws-msg err">Settings load नहीं हो सकीं: '+E(e.message)+'</div>';return}
+    await draw(box);
+    box.addEventListener('input',function(ev){
+      if(ev.target.matches('.nsf-ws-search')){var q=ev.target.value.trim().toLowerCase();box.querySelectorAll('.nsf-ws-field').forEach(function(f){f.classList.toggle('hide',!!q&&(f.getAttribute('data-label')||'').toLowerCase().indexOf(q)<0)});return}
+      if(ev.target.matches('[data-k]'))setDirty(box,true);
+    });
+    box.addEventListener('change',function(ev){if(ev.target.matches('[data-k]'))setDirty(box,true)});
+    box.addEventListener('click',async function(ev){
+      var b=ev.target.closest('button');if(!b)return;
+      try{
+        if(b.dataset.tab){
+          if(st.dirty&&!(await confirmBox('बिना सेव किए बदलाव','इस हिस्से के बदलाव सेव नहीं हुए हैं। छोड़कर आगे बढ़ें?','हाँ, छोड़ें')))return;
+          st.tab=b.dataset.tab;await draw(box);return;
+        }
+        if(b.hasAttribute('data-cancel')){await load();await draw(box);return}
+        if(b.hasAttribute('data-export')){
+          var r=await api('/api/site-settings/export');var blob=new Blob([JSON.stringify(r,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='nsf-website-settings.json';document.body.appendChild(a);a.click();a.remove();return;
+        }
+        if(b.hasAttribute('data-save')){
+          var vals=collect(box,st.tab);
+          if(st.tab==='maintenance'&&vals.enabled&&!(st.settings.maintenance||{}).enabled&&!(await confirmBox('Maintenance Mode चालू करें?','public site पर आगंतुकों को रखरखाव का संदेश दिखेगा और donations रुक जाएँगे। Admin पैनल चलता रहेगा।','हाँ, चालू करें')))return;
+          b.disabled=true;msg(box,'Saving…');
+          try{var r2=await api('/api/site-settings/'+st.tab,{method:'PUT',body:JSON.stringify({values:vals})});st.settings[st.tab]=r2.values;await draw(box);msg(box,'✅ सेव हो गया (version '+r2.version+')','ok')}
+          catch(e){b.disabled=false;msg(box,'❌ '+e.message,'err')}
+          return;
+        }
+        if(b.hasAttribute('data-reset')){
+          if(!(await confirmBox('Default पर लौटाएँ?','इस हिस्से की सारी सेटिंग हटेंगी और site अपना पुराना text दिखाएगी। (History में पुराना version रहेगा, चाहें तो वापस ला सकते हैं।)','हाँ, Reset करें')))return;
+          await api('/api/site-settings/'+st.tab+'/reset',{method:'POST',body:'{}'});delete st.settings[st.tab];await draw(box);msg(box,'♻ Default पर लौटा दिया','ok');return;
+        }
+        if(b.dataset.restore){
+          if(!(await confirmBox('यह version वापस लगाएँ?','इस हिस्से की मौजूदा सेटिंग इस पुराने version से बदल जाएँगी।','हाँ, Restore करें')))return;
+          await api('/api/site-settings/restore/'+b.dataset.restore,{method:'POST',body:'{}'});await load();await draw(box);msg(box,'↩ Version वापस लग गया','ok');return;
+        }
+      }catch(e){msg(box,'❌ '+e.message,'err')}
+    });
+  }
+});
+})();
+</script>
