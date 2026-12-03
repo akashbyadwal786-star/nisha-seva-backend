@@ -212,6 +212,18 @@ app.use(
 
 app.use((req, res, next) => (global.nsfErrorMW ? global.nsfErrorMW(req, res, next) : next()));
 
+/* Any successful write (POST/PUT/PATCH/DELETE) on /api invalidates the admin list cache,
+   so a record that was just saved never reappears with old data on the next admin refresh. */
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+    res.on('finish', () => {
+      if (res.statusCode < 400) { try { nsfClearAdminListCache(); } catch (_) {} }
+    });
+  }
+  next();
+});
+
+
 
 /* =========================================================
    LOCAL UPLOADS
@@ -2311,14 +2323,11 @@ app.put('/api/internships/:id/photo', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'Photo PNG, JPG या WEBP format में होनी चाहिए।' });
     }
     if (photo.length > 400000) return res.status(413).json({ error: 'Photo बहुत बड़ी है। कृपया छोटी photo चुनें।' });
-    const found = await pool.query('SELECT data FROM internships WHERE id = $1 LIMIT 1', [id]);
-    if (!found.rows.length) return res.status(404).json({ error: 'Internship application not found' });
-    const data = { ...(found.rows[0].data || {}) };
-    for (const k of ['studentPhotoUrl', 'photoUrl', 'photoDataUrl', 'passportPhoto', 'profilePhoto', 'profileImage', 'uploadedPhoto', 'photo', 'imageUrl', 'image', 'picture', 'studentImage', 'student_photo', 'student_photo_url', 'profile_picture']) delete data[k];
-    data.studentPhoto = photo;
-    data.photoUpdatedAt = new Date().toISOString();
-    data.photoUpdatedBy = req.userRole || 'admin';
-    await pool.query('UPDATE internships SET data = $1::jsonb WHERE id = $2', [JSON.stringify(data), id]);
+    /* atomic merge: only photo keys change, so a parallel edit/approval can't be overwritten */
+    const patch = { studentPhoto: photo, photoUpdatedAt: new Date().toISOString(), photoUpdatedBy: req.userRole || 'admin' };
+    const oldKeys = ['studentPhotoUrl', 'photoUrl', 'photoDataUrl', 'passportPhoto', 'profilePhoto', 'profileImage', 'uploadedPhoto', 'photo', 'imageUrl', 'image', 'picture', 'studentImage', 'student_photo', 'student_photo_url', 'profile_picture'];
+    const upd = await pool.query('UPDATE internships SET data = (COALESCE(data, \'{}\'::jsonb) - $3::text[]) || $1::jsonb WHERE id = $2 RETURNING id', [JSON.stringify(patch), id, oldKeys]);
+    if (!upd.rows.length) return res.status(404).json({ error: 'Internship application not found' });
     return res.json({ ok: true, id, photo });
   } catch (error) {
     console.error('PUT /api/internships/:id/photo:', error);
