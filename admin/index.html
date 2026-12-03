@@ -3002,23 +3002,48 @@ function nsfSearchBlob(rec){
 function nsfNorm(s){return String(s||"").toLocaleLowerCase("en-IN").replace(/\s+/g," ").trim()}
 function nsfMatchRecord(text,q){
   const hay=nsfNorm(text);
-  const words=hay.split(/[^a-z0-9\u0900-\u097f]+/i).filter(Boolean);
+  const compact=hay.replace(/[\s\-]/g,"");
   return q.split(" ").every(function(tok){
     if(!tok)return true;
-    if(tok.indexOf("@")>-1)return hay.includes(tok);
-    if(/^[0-9+\-]+$/.test(tok)&&tok.replace(/\D/g,"").length>=3)return hay.replace(/[\s\-]/g,"").includes(tok.replace(/[\s\-]/g,""));
-    return words.some(function(w){return w.startsWith(tok)});
+    if(hay.includes(tok))return true;
+    if(/^[0-9+\-]+$/.test(tok)&&tok.replace(/\D/g,"").length>=3)return compact.includes(tok.replace(/[\s\-]/g,""));
+    return false;
   });
+}
+function nsfMatchScore(el,text,q){
+  const h=el.querySelector("h1,h2,h3,h4,b");
+  const name=nsfNorm(h?h.textContent:"");
+  const hay=nsfNorm(text);
+  const words=hay.split(/[^a-z0-9\u0900-\u097f@.+]+/i).filter(Boolean);
+  if(name===q)return 0;
+  if(name.startsWith(q))return 1;
+  if(name.split(/\s+/).some(function(w){return w.startsWith(q)}))return 2;
+  if(name.includes(q))return 3;
+  if(words.some(function(w){return w===q}))return 4;
+  if(words.some(function(w){return w.startsWith(q)}))return 5;
+  return 6;
 }
 function filterVisibleRecords(query){
   const q=nsfNorm(query);
-  const cards=[...document.querySelectorAll('#content .item')];
-  let shown=0;
-  cards.forEach(el=>{
+  const cards=[...document.querySelectorAll('#content .item')].filter(el=>!el.parentElement.closest('#content .item'));
+  const ranked=[];let shown=0;
+  cards.forEach((el,i)=>{
+    if(el.getAttribute("data-nsf-i")==null)el.setAttribute("data-nsf-i",i);
     let text=el.getAttribute("data-search");
-    if(text==null){const c=el.cloneNode(true);c.querySelectorAll("button,select,option,script,style,.status,.actions,.vphoto-slot").forEach(n=>n.remove());text=c.textContent}
-    const match=!q||nsfMatchRecord(text,q);el.style.display=match?'':'none';if(match)shown++;
+    if(text==null){const c=el.cloneNode(true);c.querySelectorAll("button,select,option,script,style,.status,.actions,.vphoto-slot,img").forEach(n=>n.remove());text=c.textContent}
+    const match=!q||nsfMatchRecord(text,q);el.style.display=match?'':'none';
+    if(match){shown++;ranked.push({el:el,s:q?nsfMatchScore(el,text,q):0,i:Number(el.getAttribute("data-nsf-i"))})}
   });
+  /* best (exact / name-starts-with) matches first; empty search restores original order */
+  const parent=ranked.length?ranked[0].el.parentElement:null;
+  if(parent&&ranked.every(function(r){return r.el.parentElement===parent})){
+    const all=cards.filter(function(c){return c.parentElement===parent});
+    const anchor=all.length?all[all.length-1].nextSibling:null;
+    const order=ranked.slice().sort(function(a,b){return a.s-b.s||a.i-b.i});
+    const hidden=all.filter(function(c){return c.style.display==='none'});
+    order.forEach(function(r){parent.insertBefore(r.el,anchor)});
+    hidden.forEach(function(c){parent.insertBefore(c,anchor)});
+  }
   const label=document.getElementById('searchCount');
   if(label)label.textContent=q?`${shown} / ${cards.length} Record मिले`:`${cards.length} Record`;
 }
@@ -4504,7 +4529,7 @@ function internshipCard(x){
  </div>`;
  const interests=Array.isArray(x.interests)?x.interests.join(', '):(x.interests||'-');
  const studentPhoto=internshipPhotoValue(x);
- const photoMarkup=studentPhoto?`<div style="display:flex;align-items:center;gap:14px;margin:10px 0 14px"><img src="${esc(studentPhoto)}" alt="Student Photo" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.textContent='Photo load नहीं हुई — uploaded photo URL जाँचें';" style="width:92px;height:112px;object-fit:cover;border-radius:12px;border:2px solid #d9a441;background:#f4f7fb"><div><span class="small">Student Photo</span><br><button type="button" class="wf-edit" style="margin-top:6px" onclick="editInternshipPhoto(${Number(x.id)})">✏️ Edit Photo</button></div></div>`:`<div class="small" style="margin:10px 0">Student Photo: form record में photo उपलब्ध नहीं है। <button type="button" class="wf-edit" onclick="editInternshipPhoto(${Number(x.id)})">📷 Upload Photo</button></div>`;
+ const photoMarkup=studentPhoto?`<div style="display:flex;align-items:center;gap:14px;margin:10px 0 14px"><img src="${esc(studentPhoto)}" alt="Student Photo" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';var sp=this.nextElementSibling.querySelector('.small');if(sp)sp.textContent='Photo load नहीं हुई — नीचे बटन से नई photo upload करें';" style="width:92px;height:112px;object-fit:cover;border-radius:12px;border:2px solid #d9a441;background:#f4f7fb"><div><span class="small">Student Photo</span><br><button type="button" class="wf-edit" style="margin-top:6px" onclick="editInternshipPhoto(${Number(x.id)})">📷 Edit / Upload Photo</button></div></div>`:`<div class="small" style="margin:10px 0">Student Photo: form record में photo उपलब्ध नहीं है। <button type="button" class="wf-edit" onclick="editInternshipPhoto(${Number(x.id)})">📷 Upload Photo</button></div>`;
  return `<div class="item internship-workflow-card" data-internship-id="${Number(x.id)}">
   <div class="row"><div><h3 style="margin:0 0 6px">${esc(x.studentName||x.name||'Student')}</h3><span class="status ${cls}">${esc(status.toUpperCase())}</span></div><span class="status ${hasApprovedProject?'active':'pending'}">PROJECT ${hasApprovedProject?'APPROVED':'PENDING'}</span></div>
   ${photoMarkup}
