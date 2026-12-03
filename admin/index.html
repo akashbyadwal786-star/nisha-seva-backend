@@ -6743,9 +6743,11 @@ var LABELS={
  social:{_t:'🔗 Social Media',_d:'सिर्फ़ https:// वाले लिंक। भरा हुआ लिंक बदलेगा; खाली छोड़ने पर पुराना ही रहेगा।',instagram:['Instagram','https://instagram.com/…'],facebook:['Facebook','https://facebook.com/…'],youtube:['YouTube','https://youtube.com/…'],twitter:['X / Twitter','https://x.com/…'],linkedin:['LinkedIn','https://linkedin.com/…']},
  seo:{_t:'🔎 SEO',_d:'Google और share करते समय दिखने वाला title, description और image।',title:['Page title','Nisha Seva Foundation | …'],description:['Description (160 अक्षर के आसपास)','संस्था का छोटा विवरण'],keywords:['Keywords (comma से अलग)','ngo jaipur, donate'],ogImage:['Share image लिंक (https)','https://…/og-image.jpg']},
  legal:{_t:'⚖️ Legal',_d:'Privacy, Terms और Refund का text। भरने पर footer में उनके लिंक अपने-आप दिखेंगे।',privacy:['Privacy Policy','पूरा text'],terms:['Terms & Conditions','पूरा text'],refund:['Refund / Donation Policy','पूरा text']},
+ analytics:{_t:'📈 Analytics',_d:'Google Analytics / Tag का ID डालने पर site पर आने वाले visitors की गिनती शुरू हो जाती है। अभी site पर कोई analytics tag नहीं है। ID खाली = tracking बंद।',gaId:['Google Analytics ID','G-XXXXXXXXXX']},
+ announcement:{_t:'📣 Announcement',_d:'site के सबसे ऊपर एक सूचना-पट्टी (कार्यक्रम, अपील, छुट्टी)। Visitor उसे बंद कर सकता है।',enabled:['पट्टी दिखाएँ',''],text:['सूचना का text','जैसे: 15 जनवरी को निःशुल्क स्वास्थ्य शिविर'],linkLabel:['बटन/लिंक का नाम (वैकल्पिक)','जानकारी देखें'],link:['लिंक (https, वैकल्पिक)','https://…']},
  maintenance:{_t:'🛠 Maintenance',_d:'चालू करने पर public site पर रखरखाव का संदेश दिखेगा। Admin पैनल हमेशा चलता रहेगा।',enabled:['Maintenance Mode चालू करें',''],message:['आगंतुकों को संदेश','हम जल्द वापस आएँगे।'],backAt:['वापसी का समय (वैकल्पिक)','जैसे: आज शाम 6 बजे']}
 };
-var ORDER=['general','header','footer','social','seo','legal','maintenance'];
+var ORDER=['general','header','footer','social','seo','legal','announcement','analytics','maintenance'];
 var st={schema:null,settings:{},tab:'general',dirty:false};
 function E(x){return typeof esc==='function'?esc(x):String(x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function confirmBox(title,text,okLabel){return new Promise(function(res){
@@ -6789,10 +6791,35 @@ async function historyHtml(){
     return '<div><span><b>'+E(t)+'</b> · v'+x.version+' · '+E(x.action)+' · '+E(x.changed_by||'')+'<br><span class="small">'+E(new Date(x.at).toLocaleString('en-IN'))+(x.note?' · '+E(x.note):'')+'</span></span><button type="button" data-restore="'+x.id+'">↩ Restore</button></div>';
   }).join('')+'</div>';
 }
+async function emailHtml(){
+  var r;try{r=await api('/api/site-settings/email-status')}catch(e){return '<div class="nsf-ws-msg err">'+E(e.message)+'</div>'}
+  function row(l,ok,v){return '<div><span><b>'+E(l)+'</b></span><span>'+(ok?'✅ ':'❌ ')+E(v)+'</span></div>'}
+  return '<div class="small">Email भेजने की जाँच। पासवर्ड कभी यहाँ नहीं दिखता; वह Hostinger Environment में ही रहता है।</div><div class="nsf-ws-hist">'+
+   row('SMTP Host',true,r.host+' · port '+r.port)+row('SMTP User',r.userSet,r.userSet?r.user:'सेट नहीं है')+row('SMTP Password',r.passSet,r.passSet?'सेट है (छुपा हुआ)':'सेट नहीं है')+row('From',true,r.from)+'</div>'+
+   '<label class="nsf-ws-field"><b>Test email किसे भेजें</b><input type="text" id="nsfWsTo" placeholder="खाली = आपका SMTP ईमेल"></label>'+
+   '<div class="nsf-ws-actions"><button type="button" data-mailtest style="background:#f5b52e;border:0">📨 Test Email भेजें</button></div><div class="nsf-ws-msg" role="status"></div>';
+}
+async function healthHtml(){
+  var r;try{r=await api('/api/site-settings/health')}catch(e){return '<div class="nsf-ws-msg err">'+E(e.message)+'</div>'}
+  var c=r.config||{};
+  function row(l,ok,v){return '<div><span><b>'+E(l)+'</b></span><span>'+(ok===null?'':(ok?'✅ ':'❌ '))+E(v)+'</span></div>'}
+  return '<div class="small">सिर्फ़ देखने के लिए। कोई key या पासवर्ड नहीं दिखता।</div><div class="nsf-ws-hist">'+
+   row('Database',r.db.ok,r.db.ok?('जुड़ा है · '+r.db.ms+' ms'):('नहीं जुड़ा '+(r.db.error||'')))+
+   row('Cashfree (दान)',!!(c.cashfree&&c.cashfree.configured),c.cashfree?(c.cashfree.configured?'सेट · mode: '+c.cashfree.mode:'सेट नहीं'):'—')+
+   row('Email (SMTP)',!!(c.smtp&&c.smtp.configured),c.smtp&&c.smtp.configured?'सेट है':'सेट नहीं')+
+   row('WhatsApp',!!(c.whatsapp&&c.whatsapp.configured),c.whatsapp&&c.whatsapp.configured?'सेट है':'सेट नहीं')+
+   row('Supabase (files)',!!(c.supabase&&c.supabase.configured),c.supabase&&c.supabase.configured?'सेट है':'सेट नहीं')+
+   row('CORS (ALLOWED_ORIGINS)',!!(c.cors&&c.cors.configured),c.cors&&c.cors.configured?'सेट है':'सेट नहीं')+
+   row('Public Base URL',!!(c.publicBaseUrl&&c.publicBaseUrl.configured),c.publicBaseUrl&&c.publicBaseUrl.configured?'सेट है':'सेट नहीं')+
+   row('Server चल रहा है',null,r.uptimeMin+' मिनट · Node '+r.node)+row('Memory',null,r.memoryMb+' MB')+row('Server समय',null,new Date(r.time).toLocaleString('en-IN'))+'</div>'+
+   '<div class="nsf-ws-actions"><button type="button" data-tab="health">🔄 दोबारा जाँचें</button></div><div class="nsf-ws-msg" role="status"></div>';
+}
 async function draw(box){
-  var tabs='<div class="nsf-ws-tabs">'+ORDER.map(function(s){return '<button type="button" data-tab="'+s+'" aria-pressed="'+(st.tab===s)+'">'+E((LABELS[s]||{})._t||s)+'</button>'}).join('')+'<button type="button" data-tab="history" aria-pressed="'+(st.tab==='history')+'">🕘 History</button></div>';
+  var tabs='<div class="nsf-ws-tabs">'+ORDER.map(function(s){return '<button type="button" data-tab="'+s+'" aria-pressed="'+(st.tab===s)+'">'+E((LABELS[s]||{})._t||s)+'</button>'}).join('')+'<button type="button" data-tab="email" aria-pressed="'+(st.tab==='email')+'">✉️ Email</button><button type="button" data-tab="health" aria-pressed="'+(st.tab==='health')+'">🩺 System Health</button><button type="button" data-tab="history" aria-pressed="'+(st.tab==='history')+'">🕘 History</button></div>';
   var body='';
   if(st.tab==='history')body='<div class="small">हर बदलाव का रिकॉर्ड। किसी भी पुराने version को वापस लगा सकते हैं।</div>'+await historyHtml()+'<div class="nsf-ws-msg" role="status"></div>';
+  else if(st.tab==='email')body=await emailHtml();
+  else if(st.tab==='health')body=await healthHtml();
   else body=formHtml(st.tab);
   box.innerHTML='<div class="nsf-ws"><div class="nsf-ws-bar"><input class="nsf-ws-search" type="search" placeholder="🔎 Setting खोजें…"><button type="button" data-export>⬇ Export (JSON)</button></div>'+tabs+body+'</div>';
   setDirty(box,false);
@@ -6815,6 +6842,12 @@ window.nsfRegisterSettingsSection({
         if(b.dataset.tab){
           if(st.dirty&&!(await confirmBox('बिना सेव किए बदलाव','इस हिस्से के बदलाव सेव नहीं हुए हैं। छोड़कर आगे बढ़ें?','हाँ, छोड़ें')))return;
           st.tab=b.dataset.tab;await draw(box);return;
+        }
+        if(b.hasAttribute('data-mailtest')){
+          b.disabled=true;msg(box,'भेज रहे हैं…');
+          try{var mr=await api('/api/site-settings/email-test',{method:'POST',body:JSON.stringify({to:(box.querySelector('#nsfWsTo')||{}).value||''})});msg(box,'✅ '+mr.message,'ok')}
+          catch(e){msg(box,'❌ '+e.message,'err')}
+          b.disabled=false;return;
         }
         if(b.hasAttribute('data-cancel')){await load();await draw(box);return}
         if(b.hasAttribute('data-export')){
