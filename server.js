@@ -4831,6 +4831,10 @@ app.get('/api/admin/donations',requireAdmin,async(req,res)=>{
 });
 
 /* Monthly giving, transparency, donor dashboard, WhatsApp notices, premium 80G receipt, AKM-SM summary */
+/* Website Settings Engine (additive; separate file, fails safe) */
+try { require('./nsf-settings-routes')({ app, pool, requireAdmin }); }
+catch (settingsInitError) { console.error('nsf-settings-routes failed to load:', settingsInitError); }
+
 require('./nsf-growth-routes')({
   getCommunityReady: () => communityRequestsTableReady,
   app, pool, requireAdmin, publicFormLimiter, cashfreeRequest, CASHFREE_BASE, CASHFREE_MODE,
