@@ -4835,7 +4835,12 @@ button:disabled,.btn-primary[disabled]{opacity:.55;cursor:not-allowed}
  html body #site-header .admin-login-btn{display:none!important}
  html body #mobilemenu a.nsf-admin-link{display:flex!important}
 }
-@media(min-width:431px){html body #mobilemenu a.nsf-admin-link{display:none!important}}
+@media(min-width:431px){html body #mobilemenu a.nsf-admin-link{display:none!important}html body .nsf-admin-ico{display:none!important}}
+@media(max-width:430px){
+ html body #mobilemenu a.nsf-admin-link{background:linear-gradient(135deg,#ffd978,#f2a93b)!important;color:#0b3a2a!important;font-weight:800!important;border-radius:12px;margin:8px 0 6px;padding:10px 14px!important;justify-content:center;border-bottom:0!important}
+ html body #mobilemenu{padding-bottom:calc(96px + env(safe-area-inset-bottom,0))!important}
+ html body .nsf-admin-ico{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.16);border:1.5px solid rgba(248,246,240,.55);text-decoration:none;font-size:17px;flex:0 0 auto}
+}
 
 @media(max-width:700px){
  :root{--nsf-m-pad:14px}
@@ -4931,7 +4936,9 @@ button:disabled,.btn-primary[disabled]{opacity:.55;cursor:not-allowed}
  function adminLink(){
   var m=document.getElementById('mobilemenu');
   if(!m||m.querySelector('.nsf-admin-link'))return;
-  var a=document.createElement('a');a.href='/admin';a.className='nsf-admin-link';a.textContent='👤 Admin Login';m.appendChild(a);
+  var a=document.createElement('a');a.href='/admin';a.className='nsf-admin-link';a.textContent='👤 Admin Login';m.insertBefore(a,m.firstChild);
+  var h=document.querySelector('#site-header .nav-actions');
+  if(h&&!h.querySelector('.nsf-admin-ico')){var b=document.createElement('a');b.href='/admin';b.className='nsf-admin-ico';b.setAttribute('aria-label','Admin Login');b.textContent='👤';h.insertBefore(b,h.firstChild);}
  }
  function lazy(){
   document.querySelectorAll('img').forEach(function(i){
