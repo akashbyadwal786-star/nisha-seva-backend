@@ -485,7 +485,45 @@ if(new URLSearchParams(location.search).get('auto')==='1'&&!$('pay').disabled)$(
 
   /* ---------------- AKM-SM approvals summary ---------------- */
   async function count(sql) { try { const r = await pool.query(sql); return Number(r.rows[0].n); } catch (e) { return null; } }
+  let sumCache = null, sumInflight = null;
+  global.nsfSummaryBust = () => { sumCache = null; };
+  async function loadSummary() {
+    if (sumCache && Date.now() - sumCache.at < 30000) return sumCache.value;
+    if (sumInflight) return sumInflight;
+    sumInflight = (async () => {
+      const side = global.nsfSidecar || {};
+      const tbl = (t, k, s) => side[k] ? s : t;
+      const j = (t) => `SELECT COUNT(*)::int AS n FROM ${t} WHERE LOWER(COALESCE(data->>'status','pending')) IN ('pending','submitted','new','')`;
+      // two small batches instead of ten simultaneous queries, so the pool is never starved
+      const a = await Promise.all([
+        count(j(tbl('volunteers', 'volunteer', 'nsf_volunteer_list_cache'))),
+        count(j(tbl('internships', 'internship', 'nsf_internship_list_cache'))),
+        count(`SELECT COUNT(*)::int AS n FROM ${tbl('internships', 'internship', 'nsf_internship_list_cache')} WHERE data ? 'pendingFormRevision' AND LOWER(COALESCE(data->>'formRevisionStatus',''))='pending'`),
+        count(j(tbl('project_submissions', 'project', 'nsf_project_submission_list_cache'))),
+        count("SELECT COUNT(*)::int AS n FROM nsf_finance_expenses WHERE status='PENDING'")
+      ]);
+      const b = await Promise.all([
+        count("SELECT COUNT(*)::int AS n FROM members m LEFT JOIN nsf_sac_member_flags f ON f.member_id=m.id WHERE COALESCE(f.approval, LOWER(COALESCE(m.data->>'status', m.data->>'membershipStatus','pending'))) IN ('pending','submitted','new','')"),
+        count("SELECT COUNT(*)::int AS n FROM community_help_requests WHERE LOWER(status)='pending'"),
+        count("SELECT COUNT(*)::int AS n FROM nsf_jansamadhan_cases WHERE LOWER(status) IN ('submitted','pending','new')"),
+        count("SELECT COUNT(*)::int AS n FROM donor_pledges WHERE status='ACTIVE' AND next_due<=CURRENT_DATE AND cycles_paid>0"),
+        count("SELECT COUNT(*)::int AS n FROM nsf_fundraisers WHERE status='PENDING'")
+      ]);
+      const [vol, intern, internEdit, proj, expenses] = a; const [members, help, jan, pledgesDue, fundr] = b;
+      const items = { volunteers: vol, internships: (intern || 0) + (internEdit || 0) || (intern === null ? null : 0), members, projectSubmissions: proj, financeApprovals: expenses, communityRequests: help, jansamadhan: jan, donationPledges: pledgesDue, fundraisers: fundr };
+      const total = Object.values(items).reduce((x, v) => x + (v || 0), 0);
+      const value = { items, total, detail: { internshipEdits: internEdit } };
+      sumCache = { at: Date.now(), value };
+      return value;
+    })();
+    try { return await sumInflight; } finally { sumInflight = null; }
+  }
   app.get('/api/akmsm/summary', requireAdmin, async (req, res) => {
+    try {
+      return res.set('Cache-Control', 'no-store').json(await loadSummary());
+    } catch (e) { console.error('AKMSM SUMMARY ERROR', e); return res.status(500).json({ error: 'Could not load summary.' }); }
+  });
+  app.get('/api/akmsm/summary-legacy', requireAdmin, async (req, res) => {
     try {
       const j = (t) => `SELECT COUNT(*)::int AS n FROM ${t} WHERE LOWER(COALESCE(data->>'status','pending')) IN ('pending','submitted','new','')`;
       const [vol, intern, internEdit, members, proj, expenses, help, jan, pledgesDue, fundr] = await Promise.all([
