@@ -1,403 +1,320 @@
 'use strict';
-/* Nisha Seva Foundation — Panels module
-   • panel registry (enable / disable) + Control Center (own username/password)
-   • unified panel login, activity log, error log
-   • Coordination dashboard APIs (tasks, reports, officers, progress report)
-   • Education dashboard APIs (programs, summary)                              */
+/* =========================================================================
+   NSF Security module (additive, separate file, fails safe)
+   1) Admin 2-step verification (TOTP authenticator app + backup codes)
+   2) Database backup (manual + automatic) and restore
+   The activity log already exists (Control Center) - events from this module are written to it.
+   No new npm packages: only crypto + zlib.
+   ========================================================================= */
 const crypto = require('crypto');
+const zlib = require('zlib');
+const { promisify } = require('util');
+const express = require('express');
+const gzip = promisify(zlib.gzip), gunzip = promisify(zlib.gunzip);
 
-const PANELS = [
-  { key: 'admin', name: 'NSF Master Admin Panel', hi: 'मुख्य नियंत्रण एवं सिस्टम प्रबंधन', color: '#d4af37', locked: true },
-  { key: 'coordinator', name: 'Coordination', hi: 'समन्वय मंत्री', color: '#17c27f' },
-  { key: 'education', name: 'Education', hi: 'संगठन / शिक्षा', color: '#38bdf8' },
-  { key: 'secretary', name: 'General Secretary', hi: 'महासचिव', color: '#a78bfa' },
-  { key: 'treasurer', name: 'Finance', hi: 'कोषाध्यक्ष', color: '#fb923c' }
-];
-const PANEL_KEYS = new Set(PANELS.map((p) => p.key));
-const ROLE_LABEL = { admin: 'Master Admin', coordinator: 'Coordination', education: 'Education', secretary: 'General Secretary', treasurer: 'Finance' };
+const NEVER_BACKUP = new Set(['nsf_backups', 'nsf_admin_2fa', 'nsf_security_cfg', 'nsf_activity_log', 'nsf_error_log']);
+const KEEP = { auto: 7, manual: 20, 'pre-restore': 5 };
+const MAX_STORE_BYTES = 60 * 1024 * 1024;   // larger backups can still be downloaded, but are not kept inside the database
 
-module.exports = function registerPanels(o) {
-  const { app, pool, requireAdmin, authLimiter, sessions, SESSION_TTL_MS, ADMIN_PASSWORD } = o;
-  const envCreds = o.envCreds || {};
-  const state = { panels: {}, control: null, loaded: false };
-  const controlSessions = new Map();
-  const CONTROL_TTL = 30 * 60 * 1000;
+/* ---------------- TOTP (RFC 6238) ---------------- */
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32enc(buf) { let bits = 0, val = 0, out = ''; for (const b of buf) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; }
+function b32dec(str) { let bits = 0, val = 0; const out = []; for (const ch of String(str).toUpperCase().replace(/=+$/, '')) { const i = B32.indexOf(ch); if (i < 0) continue; val = (val << 5) | i; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(out); }
+function hotp(secretB32, counter) {
+  const buf = Buffer.alloc(8); buf.writeBigUInt64BE(BigInt(counter));
+  const h = crypto.createHmac('sha1', b32dec(secretB32)).update(buf).digest();
+  const o = h[h.length - 1] & 15;
+  const code = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(code % 1000000).padStart(6, '0');
+}
+const safeEq = (a, b) => { const x = crypto.createHash('sha256').update(String(a)).digest(), y = crypto.createHash('sha256').update(String(b)).digest(); return crypto.timingSafeEqual(x, y); };
+/* returns the matched time-step (for replay protection) or 0 */
+function totpMatch(secretB32, code, afterStep) {
+  code = String(code || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code)) return 0;
+  const now = Math.floor(Date.now() / 30000);
+  for (let d = -1; d <= 1; d++) { const step = now + d; if (step > (afterStep || 0) && safeEq(hotp(secretB32, step), code)) return step; }
+  return 0;
+}
+const hashCode = (c) => crypto.createHash('sha256').update('nsf2fa:' + String(c).replace(/[\s-]/g, '').toUpperCase()).digest('hex');
+function newBackupCodes(n) { const out = []; for (let i = 0; i < n; i++) { const raw = crypto.randomBytes(5).toString('hex').toUpperCase(); out.push(raw.slice(0, 5) + '-' + raw.slice(5)); } return out; }
 
-  /* ---------------- tables ---------------- */
-  const initOnce = async () => {
-    await pool.query(`CREATE TABLE IF NOT EXISTS nsf_panels (key VARCHAR(40) PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT TRUE, username VARCHAR(80), pw_hash TEXT, pw_salt TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by VARCHAR(80))`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS nsf_activity_log (id BIGSERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT NOW(), panel VARCHAR(40), actor VARCHAR(80), action VARCHAR(160) NOT NULL, detail TEXT, method VARCHAR(8), path VARCHAR(220), status INT, ip VARCHAR(60))`);
-    await pool.query('CREATE INDEX IF NOT EXISTS nsf_activity_at ON nsf_activity_log(at DESC)');
-    await pool.query(`CREATE TABLE IF NOT EXISTS nsf_error_log (id BIGSERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT NOW(), source VARCHAR(20) NOT NULL DEFAULT 'server', panel VARCHAR(40), method VARCHAR(8), path VARCHAR(220), status INT, message TEXT)`);
-    await pool.query('CREATE INDEX IF NOT EXISTS nsf_error_at ON nsf_error_log(at DESC)');
-    await pool.query(`CREATE TABLE IF NOT EXISTS nsf_coord_tasks (id BIGSERIAL PRIMARY KEY, title VARCHAR(200) NOT NULL, department VARCHAR(80), owner VARCHAR(90), priority VARCHAR(8) NOT NULL DEFAULT 'medium', status VARCHAR(10) NOT NULL DEFAULT 'todo', due_date DATE, notes TEXT, created_by VARCHAR(80), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ)`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS nsf_coord_reports (id BIGSERIAL PRIMARY KEY, officer_name VARCHAR(90) NOT NULL, officer_post VARCHAR(80), report_type VARCHAR(10) NOT NULL DEFAULT 'daily', report_date DATE NOT NULL, summary TEXT NOT NULL, source VARCHAR(10) NOT NULL DEFAULT 'received', created_by VARCHAR(80), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS nsf_officers (id BIGSERIAL PRIMARY KEY, name VARCHAR(90) NOT NULL, post VARCHAR(80) NOT NULL, phone VARCHAR(15), email VARCHAR(160), active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-    await pool.query(`CREATE TABLE IF NOT EXISTS nsf_edu_programs (id BIGSERIAL PRIMARY KEY, title VARCHAR(160) NOT NULL, kind VARCHAR(20) NOT NULL DEFAULT 'class', location VARCHAR(120), schedule_text VARCHAR(160), start_date DATE, seats INT NOT NULL DEFAULT 0, enrolled INT NOT NULL DEFAULT 0, status VARCHAR(12) NOT NULL DEFAULT 'planned', notes TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
-    await pool.query("DELETE FROM nsf_activity_log WHERE at < NOW() - INTERVAL '400 days'");
-    await pool.query("DELETE FROM nsf_error_log WHERE at < NOW() - INTERVAL '400 days'");
-    await refresh();
-  };
-  /* Self-healing readiness: if the database was unreachable at start-up (Supabase restart,
-     pooler hiccup, Hostinger cold start) the next request simply tries again. Before this a
-     single failed start-up left the panels broken until the whole app was restarted. */
-  let readyP = null;
-  function ensureReady() {
-    if (!readyP) readyP = initOnce().catch((e) => { readyP = null; console.error('PANELS INIT ERROR (will retry on next request)', e && e.message || e); throw e; });
-    return readyP;
+module.exports = function registerSecurity(o) {
+  const { app, pool, requireAdmin, authLimiter, sessions, SESSION_TTL_MS, ADMIN_USERNAME, ADMIN_PASSWORD } = o;
+  const afterRestore = typeof o.afterRestore === 'function' ? o.afterRestore : () => { };
+  const q = (t, p) => pool.query(t, p);
+  const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
+  const log = (req, action, detail, status) => { try { if (global.nsfPanels && global.nsfPanels.logActivity) global.nsfPanels.logActivity('admin', (req && req.userName) || ADMIN_USERNAME || 'admin', action, detail || '', req, status || 200); } catch (_) { /* ignore */ } };
+  const logAs = (user, req, action, detail, status) => { try { if (global.nsfPanels && global.nsfPanels.logActivity) global.nsfPanels.logActivity('admin', user, action, detail || '', req, status); } catch (_) { /* ignore */ } };
+
+  const ready = (async () => {
+    await q(`CREATE TABLE IF NOT EXISTS nsf_admin_2fa (
+      id INT PRIMARY KEY DEFAULT 1,
+      secret TEXT,
+      pending_secret TEXT,
+      enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      backup_hashes JSONB NOT NULL DEFAULT '[]'::jsonb,
+      last_step BIGINT NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`);
+    await q(`CREATE TABLE IF NOT EXISTS nsf_backups (
+      id SERIAL PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      kind TEXT NOT NULL,
+      tables INT NOT NULL DEFAULT 0,
+      row_count INT NOT NULL DEFAULT 0,
+      bytes INT NOT NULL DEFAULT 0,
+      note TEXT,
+      data BYTEA
+    )`);
+    await q(`CREATE TABLE IF NOT EXISTS nsf_security_cfg (key TEXT PRIMARY KEY, value TEXT)`);
+  })();
+  ready.catch((e) => console.error('SECURITY TABLES ERROR:', e));
+
+  const adminOnly = (req, res, next) => (req.userRole === 'admin' ? next() : res.status(403).json({ error: 'सिर्फ़ Master Admin यह कर सकता है।' }));
+  const wrap = (fn) => async (req, res) => { try { await ready; await fn(req, res); } catch (e) { console.error('SECURITY ROUTE ERROR:', e); if (!res.headersSent) res.status(500).json({ error: 'कुछ गड़बड़ हुई: ' + clip(e.message, 160) }); } };
+  const passOk = (pw) => typeof pw === 'string' && pw.length > 0 && safeEq(pw, ADMIN_PASSWORD);
+
+  /* =====================  2-STEP VERIFICATION  ===================== */
+  async function row() { const r = await q('SELECT * FROM nsf_admin_2fa WHERE id=1'); return r.rows[0] || null; }
+  const bypass = () => String(process.env.ADMIN_2FA_DISABLE || '') === '1';   // emergency switch set in Hostinger Environment
+  async function needs2fa() { if (bypass()) return false; try { await ready; const r = await row(); return !!(r && r.enabled && r.secret); } catch (e) { console.error('2FA check failed:', e.message); return false; } }
+
+  const challenges = new Map();   // token -> {exp, attempts, user}
+  function makeChallenge(user) {
+    const t = crypto.randomBytes(24).toString('hex');
+    challenges.set(t, { exp: Date.now() + 5 * 60 * 1000, attempts: 0, user: String(user || '') });
+    for (const [k, v] of challenges) if (v.exp < Date.now()) challenges.delete(k);
+    return t;
   }
-  const ready = { then: (a, b) => ensureReady().then(a, b), catch: (f) => ensureReady().catch(f) };
-  ensureReady().catch(() => {});
-  setInterval(() => { if (!readyP) ensureReady().catch(() => {}); }, 15000).unref();
+  global.nsfSec = { needs2fa, makeChallenge };
 
-  async function refresh() {
-    const r = await pool.query('SELECT key,enabled,username,pw_hash,pw_salt,updated_at,updated_by FROM nsf_panels');
-    const m = {}; let control = null;
-    r.rows.forEach((x) => { if (x.key === '_control') control = x; else m[x.key] = x; });
-    state.panels = m; state.control = control; state.loaded = true;
-  }
-  setInterval(() => { refresh().catch(() => {}); }, 20000).unref();
-
-  /* ---------------- helpers ---------------- */
-  const clip = (s, n) => String(s == null ? '' : s).trim().slice(0, n);
-  const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
-  const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-  const isEnabled = (role) => role === 'admin' || !(state.panels[role] && state.panels[role].enabled === false);
-  const ipOf = (req) => clip(req.ip || (req.connection && req.connection.remoteAddress) || '', 60);
-
-  async function logActivity(panel, actor, action, detail, req, status) {
-    try {
-      await ready;
-      await pool.query('INSERT INTO nsf_activity_log(panel,actor,action,detail,method,path,status,ip) VALUES($1,$2,$3,$4,$5,$6,$7,$8)', [clip(panel, 40) || null, clip(actor, 80) || null, clip(action, 160), detail ? clip(detail, 600) : null, req ? clip(req.method, 8) : null, req ? clip(req.originalUrl ? req.originalUrl.split('?')[0] : req.path, 220) : null, status || null, req ? ipOf(req) : null]);
-    } catch (e) { console.error('ACTIVITY LOG ERROR', e.message); }
-  }
-  async function logError(source, panel, method, path, status, message) {
-    try { await ready; await pool.query('INSERT INTO nsf_error_log(source,panel,method,path,status,message) VALUES($1,$2,$3,$4,$5,$6)', [clip(source, 20) || 'server', clip(panel, 40) || null, clip(method, 8) || null, clip(path, 220) || null, status || null, clip(message, 800) || null]); } catch (e) { console.error('ERROR LOG ERROR', e.message); }
-  }
-
-  /* friendly action text so the owner can read "who approved what" */
-  function actionLabel(method, path, body) {
-    const p = String(path || '');
-    const st = body && (body.status || body.decision || body.action) ? String(body.status || body.decision || body.action).slice(0, 30) : '';
-    let what = p.replace(/^\/api\//, '').replace(/\/\d+(?=\/|$)/g, '/#').replace(/[-_]/g, ' ').replace(/\//g, ' › ');
-    let verb = ({ POST: 'Created / submitted', PUT: 'Updated', PATCH: 'Updated', DELETE: 'Deleted' })[method] || method;
-    if (/approve|approved/i.test(p) || /^approv/i.test(st)) verb = 'Approved';
-    else if (/reject/i.test(p) || /^reject/i.test(st)) verb = 'Rejected';
-    else if (/revoke/i.test(p) || /^revok/i.test(st)) verb = 'Revoked';
-    else if (/issue/i.test(p) || /^issu/i.test(st)) verb = 'Issued';
-    else if (/decision/i.test(p) && st) verb = st.charAt(0).toUpperCase() + st.slice(1);
-    else if (/status/i.test(p) && st) verb = 'Status → ' + st;
-    else if (/logout/i.test(p)) verb = 'Logged out';
-    return { action: verb + ' · ' + what, detail: st ? 'status/decision: ' + st : '' };
-  }
-
-  /* called by requireAdmin after the session is valid */
-  function afterRequest(req, res) {
-    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
-    if (/^\/api\/control\//.test(req.path)) return;
-    res.on('finish', () => {
-      if (res.statusCode >= 400) { if (res.statusCode === 403 || res.statusCode === 401) logActivity(req.userRole, req.userName, 'Denied (' + res.statusCode + ') · ' + req.path, '', req, res.statusCode); return; }
-      const l = actionLabel(req.method, req.path, req.body);
-      logActivity(req.userRole, req.userName, l.action, l.detail, req, res.statusCode);
-    });
+  /* verifies a TOTP code or a one-time backup code. Returns 'totp' | 'backup' | '' */
+  async function verifyCode(code) {
+    const r = await row(); if (!r || !r.secret) return '';
+    const step = totpMatch(r.secret, code, Number(r.last_step));
+    if (step) { await q('UPDATE nsf_admin_2fa SET last_step=$1 WHERE id=1', [step]); return 'totp'; }
+    const h = hashCode(code), list = Array.isArray(r.backup_hashes) ? r.backup_hashes : [];
+    if (list.includes(h)) { await q('UPDATE nsf_admin_2fa SET backup_hashes=$1::jsonb WHERE id=1', [JSON.stringify(list.filter((x) => x !== h))]); return 'backup'; }
+    return '';
   }
 
-  /* 5xx capture for the whole API */
-  function errorMiddleware(req, res, next) {
-    if (!/^\/api\//.test(req.path)) return next();
-    const oj = res.json.bind(res);
-    res.json = function (b) { try { if (res.statusCode >= 500 && b && b.error) res.locals.__err = String(b.error); } catch (e) { /* ignore */ } return oj(b); };
-    res.on('finish', () => { if (res.statusCode >= 500) logError('server', req.userRole || '', req.method, (req.originalUrl || req.path).split('?')[0], res.statusCode, res.locals.__err || 'Server error'); });
-    next();
-  }
+  app.post('/api/admin/login/2fa', authLimiter, wrap(async (req, res) => {
+    const b = req.body || {}, c = challenges.get(String(b.challenge || ''));
+    if (!c || c.exp < Date.now()) { return res.status(401).json({ error: 'समय समाप्त हो गया। फिर से username-password डालें।', restart: true }); }
+    if (++c.attempts > 5) { challenges.delete(String(b.challenge)); logAs(c.user, req, 'Login FAILED · 2-step: too many wrong codes', '', 429); return res.status(429).json({ error: 'बहुत ज़्यादा गलत कोड। फिर से username-password डालें।', restart: true }); }
+    const how = await verifyCode(b.code);
+    if (!how) { logAs(c.user, req, 'Login FAILED · wrong 2-step code', '', 401); return res.status(401).json({ error: 'कोड गलत है। Authenticator app का नया 6 अंकों का कोड डालें।' }); }
+    challenges.delete(String(b.challenge));
+    const token = crypto.randomBytes(24).toString('hex');
+    sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS, role: 'admin', user: String(ADMIN_USERNAME) });
+    logAs(c.user, req, 'Logged in · 2-step verified' + (how === 'backup' ? ' (backup code used)' : ''), '', 200);
+    res.json({ token, role: 'admin', usedBackup: how === 'backup' });
+  }));
 
-  /* ---------------- login ---------------- */
-  function killSessions(role) { for (const [t, s] of sessions) if (s && s.role === role) sessions.delete(t); }
-  /* Forgiving but safe comparison: user name ignores capital letters, stray spaces and wrapping
-     quotes (phone keyboards add them); password may differ only by leading/trailing spaces. */
-  const unq = (v) => { let t = String(v == null ? '' : v).trim(); if (t.length > 1 && /^(["'])[\s\S]*\1$/.test(t)) t = t.slice(1, -1).trim(); return t; };
-  const nu = (v) => unq(v).toLowerCase();
-  function checkCreds(role, username, password) {
-    const rec = state.panels[role];
-    const raw = String(password == null ? '' : password);
-    const pws = [raw]; if (raw.trim() !== raw) pws.push(raw.trim());
-    if (rec && rec.pw_hash && rec.username) {
-      if (!eq(nu(username), nu(rec.username))) return { ok: false, why: 'user name does not match the Control Center user name' };
-      const good = pws.some((p) => eq(hashPw(p, rec.pw_salt), rec.pw_hash));
-      return { ok: good, why: good ? '' : 'password does not match the Control Center password' };
-    }
-    const env = envCreds[role];
-    if (!env || !env.p) return null; // not configured
-    if (!eq(nu(username), nu(env.u))) return { ok: false, why: 'user name does not match the Hostinger variable' };
-    const good = pws.some((p) => eq(p, String(env.p)) || eq(p, unq(env.p)));
-    return { ok: good, why: good ? '' : 'password does not match the Hostinger variable' };
-  }
-  async function doLogin(role, req, res) {
-    try {
-      await ready;
-      if (!PANEL_KEYS.has(role) || role === 'admin') return res.status(400).json({ error: 'Unknown panel.' });
-      let fresh = true;
-      try { await refresh(); } catch (e) { fresh = false; }
-      if (!fresh && !state.loaded) return res.status(503).json({ error: 'डेटाबेस अभी जवाब नहीं दे रहा। कृपया 10 सेकंड बाद दोबारा कोशिश करें। (आपका यूज़रनेम-पासवर्ड गलत नहीं माना गया है)' });
-      if (!isEnabled(role)) { await logActivity(role, clip(req.body && req.body.username, 80), 'Login blocked · panel disabled by Master Admin', '', req, 403); return res.status(403).json({ error: 'यह पैनल अभी मास्टर एडमिन ने बंद (disable) किया हुआ है। / This panel is disabled by the Master Admin.', panelDisabled: true }); }
-      const { username, password } = req.body || {};
-      const chk = checkCreds(role, username, password);
-      const ok = chk === null ? null : chk.ok;
-      if (ok === null) return res.status(503).json({ error: 'इस पैनल का यूज़रनेम-पासवर्ड अभी सेट नहीं है। मास्टर एडमिन Control Center से सेट करें। / Credentials not set for this panel.' });
-      if (!ok) { await logActivity(role, clip(username, 80), 'Login FAILED', chk.why, req, 401); return res.status(401).json({ error: 'Invalid username or password' }); }
-      const token = crypto.randomBytes(32).toString('hex');
-      sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS, role, user: clip(username, 80) });
-      await logActivity(role, clip(username, 80), 'Logged in', '', req, 200);
-      return res.json({ token, role });
-    } catch (e) { console.error('PANEL LOGIN ERROR', e); return res.status(500).json({ error: 'Login failed. Please try again.' }); }
-  }
-  app.post('/api/panel/login', authLimiter, (req, res) => doLogin(String((req.body || {}).panel || ''), req, res));
-  /* old per-role endpoints now share the same checker (so DB credentials and enable/disable apply) */
-  [['coordinator', '/api/coordinator/login'], ['secretary', '/api/secretary/login'], ['treasurer', '/api/treasurer/login'], ['education', '/api/education/login']].forEach(([role, p]) => app.post(p, authLimiter, (req, res) => doLogin(role, req, res)));
-
-  /* master admin login is logged too */
-  app.use('/api/admin/login', (req, res, next) => {
-    if (req.method !== 'POST') return next();
-    res.on('finish', () => { logActivity('admin', clip(req.body && req.body.username, 80), res.statusCode === 200 ? (res.locals && res.locals.nsf2fa ? 'Password OK · waiting for 2-step code' : 'Logged in') : 'Login FAILED', '', req, res.statusCode); });
-    next();
-  });
-
-  app.get('/api/panel/status', async (req, res) => {
-    try { await ready; res.set('Cache-Control', 'no-store').json({ panels: PANELS.map((p) => ({ key: p.key, name: p.name, hi: p.hi, color: p.color, enabled: isEnabled(p.key) })) }); } catch (e) { res.json({ panels: PANELS.map((p) => ({ key: p.key, name: p.name, hi: p.hi, color: p.color, enabled: true })) }); }
-  });
-
-  /* browser-side error reports (admin + site), throttled */
-  const seenClient = new Map();
-  app.post('/api/public/client-error', (req, res) => {
+  app.get('/api/security/2fa/status', requireAdmin, adminOnly, wrap(async (req, res) => {
+    const r = await row();
+    res.set('Cache-Control', 'no-store').json({ enabled: !!(r && r.enabled), backupLeft: r && Array.isArray(r.backup_hashes) ? r.backup_hashes.length : 0, bypass: bypass() });
+  }));
+  app.post('/api/security/2fa/setup', requireAdmin, adminOnly, authLimiter, wrap(async (req, res) => {
+    const r = await row();
+    if (r && r.enabled) return res.status(409).json({ error: '2-step verification पहले से चालू है।' });
+    const secret = b32enc(crypto.randomBytes(20));
+    await q(`INSERT INTO nsf_admin_2fa(id,pending_secret,updated_at) VALUES(1,$1,now()) ON CONFLICT (id) DO UPDATE SET pending_secret=$1, updated_at=now()`, [secret]);
+    const label = encodeURIComponent('Nisha Seva Foundation:' + (ADMIN_USERNAME || 'admin'));
+    res.set('Cache-Control', 'no-store').json({ secret, otpauth: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent('Nisha Seva Foundation')}&algorithm=SHA1&digits=6&period=30` });
+  }));
+  app.post('/api/security/2fa/enable', requireAdmin, adminOnly, authLimiter, wrap(async (req, res) => {
+    const r = await row();
+    if (!r || !r.pending_secret) return res.status(400).json({ error: 'पहले "सेटअप शुरू करें" दबाएँ।' });
+    const step = totpMatch(r.pending_secret, (req.body || {}).code, 0);
+    if (!step) return res.status(400).json({ error: 'कोड सही नहीं है। App में दिख रहा नया 6 अंकों का कोड डालें।' });
+    const codes = newBackupCodes(8);
+    await q(`UPDATE nsf_admin_2fa SET secret=pending_secret, pending_secret=NULL, enabled=TRUE, backup_hashes=$1::jsonb, last_step=$2, updated_at=now() WHERE id=1`, [JSON.stringify(codes.map(hashCode)), step]);
+    log(req, '2-step verification ENABLED', '');
+    res.set('Cache-Control', 'no-store').json({ ok: true, backupCodes: codes });
+  }));
+  app.post('/api/security/2fa/disable', requireAdmin, adminOnly, authLimiter, wrap(async (req, res) => {
+    const b = req.body || {};
+    if (!passOk(b.password)) return res.status(403).json({ error: 'Admin password गलत है।' });
+    if (!(await verifyCode(b.code))) return res.status(403).json({ error: 'कोड गलत है।' });
+    await q(`UPDATE nsf_admin_2fa SET enabled=FALSE, secret=NULL, pending_secret=NULL, backup_hashes='[]'::jsonb, updated_at=now() WHERE id=1`);
+    log(req, '2-step verification DISABLED', '');
     res.json({ ok: true });
-    try {
-      const ip = ipOf(req), n = (seenClient.get(ip) || 0) + 1; seenClient.set(ip, n); setTimeout(() => seenClient.delete(ip), 60000).unref();
-      if (n > 5) return;
-      const b = req.body || {};
-      logError('browser', clip(b.panel, 40), 'JS', clip(b.page, 220), 0, clip(b.message, 400) + (b.line ? ' @' + clip(b.line, 30) : ''));
-    } catch (e) { /* ignore */ }
-  });
+  }));
+  app.post('/api/security/2fa/new-backup-codes', requireAdmin, adminOnly, authLimiter, wrap(async (req, res) => {
+    const b = req.body || {};
+    if (!passOk(b.password)) return res.status(403).json({ error: 'Admin password गलत है।' });
+    if (!(await verifyCode(b.code))) return res.status(403).json({ error: 'कोड गलत है।' });
+    const codes = newBackupCodes(8);
+    await q('UPDATE nsf_admin_2fa SET backup_hashes=$1::jsonb, updated_at=now() WHERE id=1', [JSON.stringify(codes.map(hashCode))]);
+    log(req, '2-step backup codes regenerated', '');
+    res.set('Cache-Control', 'no-store').json({ ok: true, backupCodes: codes });
+  }));
 
-  /* ---------------- control center ---------------- */
-  const adminOnly = (req, res, next) => (req.userRole === 'admin' ? next() : res.status(403).json({ error: 'Only the Master Admin can use the Control Center.' }));
-  const bearer = (req) => { const h = req.headers.authorization || ''; return h.startsWith('Bearer ') ? h.slice(7) : ''; };
-  function controlUnlocked(req) {
-    const t = clip(req.headers['x-control-token'], 80), s = t && controlSessions.get(t);
-    if (s && s.exp < Date.now()) controlSessions.delete(t);
-    if (!s || s.exp < Date.now() || s.admin !== bearer(req)) return false;
+  /* =====================  BACKUP / RESTORE  ===================== */
+  async function listTables(client) {
+    const r = await (client || pool).query(`SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY table_name`);
+    return r.rows.map((x) => x.table_name).filter((n) => !NEVER_BACKUP.has(n));
+  }
+  const qi = (n) => '"' + String(n).replace(/"/g, '""') + '"';
+  async function buildSnapshot() {
+    const names = await listTables();
+    const tables = {}; let rows = 0;
+    for (const n of names) {
+      const c = await q(`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 AND is_generated='NEVER' ORDER BY ordinal_position`, [n]);
+      const d = await q(`SELECT COALESCE(json_agg(t),'[]'::json) AS j FROM ${qi(n)} t`);
+      tables[n] = { columns: c.rows.map((x) => x.column_name), rows: d.rows[0].j };
+      rows += tables[n].rows.length;
+    }
+    return { snapshot: { app: 'nsf', version: 1, createdAt: new Date().toISOString(), tables }, tableCount: names.length, rows };
+  }
+  async function createBackup(kind, note) {
+    const { snapshot, tableCount, rows } = await buildSnapshot();
+    const gz = await gzip(Buffer.from(JSON.stringify(snapshot), 'utf8'), { level: 6 });
+    const keep = gz.length <= MAX_STORE_BYTES;
+    const r = await q('INSERT INTO nsf_backups(kind,tables,row_count,bytes,note,data) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,created_at', [kind, tableCount, rows, gz.length, keep ? (note || null) : 'Too large to keep in database (' + gz.length + ' bytes) - not stored', keep ? gz : null]);
+    await q(`DELETE FROM nsf_backups WHERE kind=$1 AND id NOT IN (SELECT id FROM nsf_backups WHERE kind=$1 ORDER BY id DESC LIMIT $2)`, [kind, KEEP[kind] || 10]);
+    return { id: r.rows[0].id, stored: keep, bytes: gz.length, tables: tableCount, rows, gz };
+  }
+  async function cfgGet(k, d) { const r = await q('SELECT value FROM nsf_security_cfg WHERE key=$1', [k]); return r.rows.length ? r.rows[0].value : d; }
+  async function cfgSet(k, v) { await q('INSERT INTO nsf_security_cfg(key,value) VALUES($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [k, String(v)]); }
+
+  app.get('/api/security/backups', requireAdmin, adminOnly, wrap(async (req, res) => {
+    const r = await q('SELECT id,created_at,kind,tables,row_count,bytes,note,(data IS NOT NULL) AS stored FROM nsf_backups ORDER BY id DESC LIMIT 60');
+    res.set('Cache-Control', 'no-store').json({ backups: r.rows, auto: (await cfgGet('auto_backup', 'off')) === 'on', everyHours: Number(process.env.NSF_BACKUP_HOURS) || 24, keep: KEEP });
+  }));
+  app.post('/api/security/backups/auto', requireAdmin, adminOnly, wrap(async (req, res) => {
+    const on = !!(req.body || {}).on; await cfgSet('auto_backup', on ? 'on' : 'off'); log(req, 'Auto backup ' + (on ? 'ON' : 'OFF'), ''); res.json({ ok: true, auto: on });
+  }));
+  let busy = false;
+  app.post('/api/security/backups', requireAdmin, adminOnly, wrap(async (req, res) => {
+    if (busy) return res.status(409).json({ error: 'एक backup/restore पहले से चल रहा है। थोड़ी देर बाद कोशिश करें।' });
+    busy = true;
+    try {
+      const b = await createBackup('manual', clip((req.body || {}).note, 120));
+      log(req, 'Backup created (manual)', `#${b.id} · ${b.tables} tables · ${b.rows} rows`);
+      res.json({ ok: true, id: b.id, stored: b.stored, bytes: b.bytes, tables: b.tables, rows: b.rows });
+    } finally { busy = false; }
+  }));
+  app.get('/api/security/backups/:id/download', requireAdmin, adminOnly, wrap(async (req, res) => {
+    const id = parseInt(req.params.id, 10); if (!Number.isInteger(id)) return res.status(400).json({ error: 'Bad id' });
+    const r = await q('SELECT created_at,data FROM nsf_backups WHERE id=$1', [id]);
+    if (!r.rows.length || !r.rows[0].data) return res.status(404).json({ error: 'यह backup database में रखा नहीं गया है।' });
+    log(req, 'Backup downloaded', '#' + id);
+    const stamp = new Date(r.rows[0].created_at).toISOString().replace(/[:T]/g, '-').slice(0, 16);
+    res.set({ 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="nsf-backup-${stamp}.json.gz"`, 'Cache-Control': 'no-store' }).send(r.rows[0].data);
+  }));
+  /* Create a fresh backup and download it directly (always works, even if too big to store) */
+  app.post('/api/security/backups/download-now', requireAdmin, adminOnly, wrap(async (req, res) => {
+    if (busy) return res.status(409).json({ error: 'एक backup/restore पहले से चल रहा है।' });
+    busy = true;
+    try {
+      const b = await createBackup('manual', 'download');
+      log(req, 'Backup created + downloaded', `#${b.id}`);
+      res.set({ 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="nsf-backup-${new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)}.json.gz"`, 'Cache-Control': 'no-store' }).send(b.gz);
+    } finally { busy = false; }
+  }));
+  app.delete('/api/security/backups/:id', requireAdmin, adminOnly, wrap(async (req, res) => {
+    const id = parseInt(req.params.id, 10); if (!Number.isInteger(id)) return res.status(400).json({ error: 'Bad id' });
+    await q('DELETE FROM nsf_backups WHERE id=$1', [id]); log(req, 'Backup deleted', '#' + id); res.json({ ok: true });
+  }));
+
+  /* ---- restore ---- */
+  async function restoreSnapshot(snap) {
+    if (!snap || snap.app !== 'nsf' || !snap.tables || typeof snap.tables !== 'object') throw new Error('यह NSF का valid backup file नहीं है।');
+    const client = await pool.connect();
+    const summary = { tables: 0, rows: 0, skipped: [] };
+    try {
+      const live = new Set(await listTables(client));
+      const names = Object.keys(snap.tables).filter((n) => { const ok = live.has(n); if (!ok) summary.skipped.push(n); return ok; });
+      /* foreign-key order: parents first */
+      const fk = await client.query(`SELECT c.conrelid::regclass::text AS child, c.confrelid::regclass::text AS parent FROM pg_constraint c WHERE c.contype='f' AND c.connamespace='public'::regnamespace`);
+      const nameSet = new Set(names), deps = new Map(names.map((n) => [n, new Set()]));
+      fk.rows.forEach((r) => { const ch = r.child.replace(/^"|"$/g, ''), pa = r.parent.replace(/^"|"$/g, ''); if (ch !== pa && nameSet.has(ch) && nameSet.has(pa)) deps.get(ch).add(pa); });
+      const order = [], seen = new Set();
+      const visit = (n, stack) => { if (seen.has(n) || stack.has(n)) return; stack.add(n); deps.get(n).forEach((p) => visit(p, stack)); stack.delete(n); seen.add(n); order.push(n); };
+      names.forEach((n) => visit(n, new Set()));
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout = '300s'");
+      for (const n of order.slice().reverse()) await client.query(`DELETE FROM ${qi(n)}`);
+      for (const n of order) {
+        const t = snap.tables[n], rows = Array.isArray(t.rows) ? t.rows : [];
+        const cols = await client.query(`SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 AND is_generated='NEVER'`, [n]);
+        const liveCols = new Set(cols.rows.map((x) => x.column_name));
+        const use = (Array.isArray(t.columns) ? t.columns : Object.keys(rows[0] || {})).filter((c) => liveCols.has(c));
+        if (rows.length && use.length) {
+          const list = use.map(qi).join(',');
+          for (let i = 0; i < rows.length; i += 500) {
+            await client.query(`INSERT INTO ${qi(n)} (${list}) OVERRIDING SYSTEM VALUE SELECT ${list} FROM json_populate_recordset(null::${qi(n)}, $1::json)`, [JSON.stringify(rows.slice(i, i + 500))]);
+          }
+        }
+        summary.tables++; summary.rows += rows.length;
+        const seqs = await client.query(`SELECT a.attname AS col, pg_get_serial_sequence($1, a.attname) AS seq FROM pg_attribute a WHERE a.attrelid=$1::regclass AND a.attnum>0 AND NOT a.attisdropped`, [qi(n)]);
+        for (const s of seqs.rows) if (s.seq) await client.query(`SELECT setval($1, COALESCE((SELECT MAX(${qi(s.col)}) FROM ${qi(n)}),1), (SELECT MAX(${qi(s.col)}) FROM ${qi(n)}) IS NOT NULL)`, [s.seq]);
+      }
+      await client.query('COMMIT');
+    } catch (e) { try { await client.query('ROLLBACK'); } catch (_) { /* ignore */ } throw e; }
+    finally { client.release(); }
+    try { afterRestore(); } catch (_) { /* ignore */ }
+    return summary;
+  }
+  async function guardRestore(req, res) {
+    const b = req.body || {};
+    if (!passOk(b.password)) { res.status(403).json({ error: 'Admin password गलत है।' }); return false; }
+    if (String(b.confirm || '') !== 'RESTORE') { res.status(400).json({ error: 'पुष्टि के लिए RESTORE टाइप करना ज़रूरी है।' }); return false; }
+    if (await needs2fa()) { if (!(await verifyCode(b.code))) { res.status(403).json({ error: '2-step कोड गलत है।' }); return false; } }
+    if (busy) { res.status(409).json({ error: 'एक backup/restore पहले से चल रहा है।' }); return false; }
     return true;
   }
-  const needControl = (req, res, next) => (controlUnlocked(req) ? next() : res.status(423).json({ error: 'Control Center is locked. Enter the Control Center username and password.', locked: true }));
+  app.post('/api/security/backups/:id/restore', requireAdmin, adminOnly, authLimiter, wrap(async (req, res) => {
+    const id = parseInt(req.params.id, 10); if (!Number.isInteger(id)) return res.status(400).json({ error: 'Bad id' });
+    if (!(await guardRestore(req, res))) return;
+    const r = await q('SELECT data FROM nsf_backups WHERE id=$1', [id]);
+    if (!r.rows.length || !r.rows[0].data) return res.status(404).json({ error: 'यह backup database में नहीं है।' });
+    busy = true;
+    try {
+      const snap = JSON.parse((await gunzip(r.rows[0].data)).toString('utf8'));
+      const safety = await createBackup('pre-restore', 'Auto-saved before restoring #' + id);
+      const s = await restoreSnapshot(snap);
+      log(req, 'DATABASE RESTORED', `from backup #${id} · ${s.tables} tables · ${s.rows} rows · safety copy #${safety.id}`);
+      res.json({ ok: true, ...s, safetyBackupId: safety.id });
+    } finally { busy = false; }
+  }));
+  app.post('/api/security/restore-file', requireAdmin, adminOnly, authLimiter, express.raw({ type: 'application/octet-stream', limit: '200mb' }), wrap(async (req, res) => {
+    /* the file arrives as the raw body; password/confirm/code travel in headers */
+    const raw = Buffer.isBuffer(req.body) ? req.body : null;
+    req.body = { password: req.headers['x-restore-password'] ? decodeURIComponent(String(req.headers['x-restore-password'])) : '', confirm: req.headers['x-restore-confirm'], code: req.headers['x-restore-code'] };
+    if (!(await guardRestore(req, res))) return;
+    if (!raw || !raw.length) return res.status(400).json({ error: 'File खाली है।' });
+    busy = true;
+    try {
+      let buf = raw; try { buf = await gunzip(raw); } catch (_) { /* maybe plain json */ }
+      let snap; try { snap = JSON.parse(buf.toString('utf8')); } catch (_) { return res.status(400).json({ error: 'File पढ़ी नहीं जा सकी — यह NSF backup (.json.gz) नहीं लगती।' }); }
+      const safety = await createBackup('pre-restore', 'Auto-saved before restoring an uploaded file');
+      const s = await restoreSnapshot(snap);
+      log(req, 'DATABASE RESTORED from uploaded file', `${s.tables} tables · ${s.rows} rows · safety copy #${safety.id}`);
+      res.json({ ok: true, ...s, safetyBackupId: safety.id });
+    } finally { busy = false; }
+  }));
 
-  app.get('/api/control/status', requireAdmin, adminOnly, async (req, res) => {
-    try { await ready; res.set('Cache-Control', 'no-store').json({ configured: !!(state.control && state.control.pw_hash), unlocked: controlUnlocked(req), username: state.control ? state.control.username : '' }); } catch (e) { res.status(500).json({ error: 'Could not read status.' }); }
-  });
-  app.post('/api/control/setup', requireAdmin, adminOnly, authLimiter, async (req, res) => {
+  /* ---- automatic backups ---- */
+  async function autoTick() {
     try {
-      await ready; const b = req.body || {};
-      if (!eq(String(b.adminPassword || ''), String(ADMIN_PASSWORD || ''))) return res.status(401).json({ error: 'Master Admin password is wrong.' });
-      const u = clip(b.username, 80), pw = String(b.password || '');
-      if (u.length < 4 || pw.length < 10) return res.status(400).json({ error: 'Username needs 4+ characters and password 10+ characters.' });
-      if (state.control && state.control.pw_hash && !controlUnlocked(req)) return res.status(423).json({ error: 'Unlock the Control Center first, then change its login.', locked: true });
-      const salt = crypto.randomBytes(16).toString('hex');
-      await pool.query("INSERT INTO nsf_panels(key,enabled,username,pw_hash,pw_salt,updated_at,updated_by) VALUES('_control',TRUE,$1,$2,$3,NOW(),'admin') ON CONFLICT (key) DO UPDATE SET username=EXCLUDED.username,pw_hash=EXCLUDED.pw_hash,pw_salt=EXCLUDED.pw_salt,updated_at=NOW(),updated_by='admin'", [u, hashPw(pw, salt), salt]);
-      await refresh(); await logActivity('admin', req.userName, 'Control Center login created / changed', '', req, 200);
-      res.json({ ok: true });
-    } catch (e) { console.error('CONTROL SETUP ERROR', e); res.status(500).json({ error: 'Could not save.' }); }
-  });
-  app.post('/api/control/login', requireAdmin, adminOnly, authLimiter, async (req, res) => {
-    try {
-      await ready; const c = state.control; const b = req.body || {};
-      if (!c || !c.pw_hash) return res.status(409).json({ error: 'Control Center login is not set yet.', needsSetup: true });
-      if (!(eq(clip(b.username, 80), c.username) && eq(hashPw(b.password || '', c.pw_salt), c.pw_hash))) { await logActivity('admin', req.userName, 'Control Center login FAILED', '', req, 401); return res.status(401).json({ error: 'Wrong Control Center username or password.' }); }
-      const token = crypto.randomBytes(24).toString('hex'); controlSessions.set(token, { exp: Date.now() + CONTROL_TTL, admin: bearer(req) });
-      await logActivity('admin', req.userName, 'Control Center unlocked', '', req, 200);
-      res.json({ token, expiresInMin: CONTROL_TTL / 60000 });
-    } catch (e) { res.status(500).json({ error: 'Login failed.' }); }
-  });
-  app.post('/api/control/lock', requireAdmin, adminOnly, (req, res) => { controlSessions.delete(clip(req.headers['x-control-token'], 80)); res.json({ ok: true }); });
-
-  app.get('/api/control/panels', requireAdmin, adminOnly, needControl, async (req, res) => {
-    try {
-      await ready; await refresh();
-      res.set('Cache-Control', 'no-store').json({ panels: PANELS.map((p) => { const r = state.panels[p.key] || {}; const env = envCreds[p.key]; return { key: p.key, name: p.name, hi: p.hi, color: p.color, locked: !!p.locked, enabled: isEnabled(p.key), credentialSource: p.key === 'admin' ? 'server' : (r.pw_hash ? 'control-center' : (env && env.p ? 'server-env' : 'not-set')), username: r.pw_hash ? r.username : '', updatedAt: r.updated_at || null, updatedBy: r.updated_by || '' }; }) });
-    } catch (e) { res.status(500).json({ error: 'Could not load panels.' }); }
-  });
-  app.post('/api/control/panels/:key/enabled', requireAdmin, adminOnly, needControl, async (req, res) => {
-    try {
-      await ready; const key = String(req.params.key); if (!PANEL_KEYS.has(key) || key === 'admin') return res.status(400).json({ error: 'This panel cannot be disabled.' });
-      const en = req.body && (req.body.enabled === true || req.body.enabled === 'true');
-      await pool.query('INSERT INTO nsf_panels(key,enabled,updated_at,updated_by) VALUES($1,$2,NOW(),$3) ON CONFLICT (key) DO UPDATE SET enabled=EXCLUDED.enabled,updated_at=NOW(),updated_by=EXCLUDED.updated_by', [key, en, 'admin']);
-      await refresh(); if (!en) killSessions(key);
-      await logActivity('admin', req.userName, (en ? 'ENABLED' : 'DISABLED') + ' panel · ' + (ROLE_LABEL[key] || key), en ? '' : 'All logged-in sessions of this panel were signed out', req, 200);
-      res.json({ ok: true, key, enabled: en });
-    } catch (e) { console.error('PANEL TOGGLE ERROR', e); res.status(500).json({ error: 'Could not change the panel.' }); }
-  });
-  app.post('/api/control/panels/:key/credentials', requireAdmin, adminOnly, needControl, async (req, res) => {
-    try {
-      await ready; const key = String(req.params.key); if (!PANEL_KEYS.has(key) || key === 'admin') return res.status(400).json({ error: 'Not allowed for this panel.' });
-      const u = clip((req.body || {}).username, 80), pw = String((req.body || {}).password || '');
-      if (u.length < 4 || pw.length < 8) return res.status(400).json({ error: 'Username needs 4+ characters and password 8+ characters.' });
-      const salt = crypto.randomBytes(16).toString('hex');
-      await pool.query('INSERT INTO nsf_panels(key,enabled,username,pw_hash,pw_salt,updated_at,updated_by) VALUES($1,TRUE,$2,$3,$4,NOW(),$5) ON CONFLICT (key) DO UPDATE SET username=EXCLUDED.username,pw_hash=EXCLUDED.pw_hash,pw_salt=EXCLUDED.pw_salt,updated_at=NOW(),updated_by=EXCLUDED.updated_by', [key, u, hashPw(pw, salt), salt, 'admin']);
-      await refresh(); killSessions(key);
-      await logActivity('admin', req.userName, 'Login changed for panel · ' + (ROLE_LABEL[key] || key), 'username: ' + u, req, 200);
-      res.json({ ok: true });
-    } catch (e) { res.status(500).json({ error: 'Could not save the login.' }); }
-  });
-
-  function logQuery(table, req) {
-    const q = req.query || {}; const where = [], vals = [];
-    const add = (sql, v) => { vals.push(v); where.push(sql.replace('?', '$' + vals.length)); };
-    if (/^\d{4}-\d{2}-\d{2}$/.test(String(q.from || ''))) add("(at AT TIME ZONE 'Asia/Kolkata')::date >= ?::date", q.from);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(String(q.to || ''))) add("(at AT TIME ZONE 'Asia/Kolkata')::date <= ?::date", q.to);
-    if (PANEL_KEYS.has(String(q.panel || ''))) add('panel = ?', q.panel);
-    if (clip(q.q, 60)) add('(action ILIKE ? OR coalesce(detail,\'\') ILIKE ? OR coalesce(actor,\'\') ILIKE ?)'.replace(/\?/g, '?'), '%' + clip(q.q, 60).replace(/[%_]/g, '') + '%');
-    return { where, vals };
+      await ready;
+      if ((await cfgGet('auto_backup', 'off')) !== 'on' || busy) return;
+      const hours = Number(process.env.NSF_BACKUP_HOURS) || 24;
+      const last = await q(`SELECT created_at FROM nsf_backups WHERE kind='auto' ORDER BY id DESC LIMIT 1`);
+      if (last.rows.length && Date.now() - new Date(last.rows[0].created_at).getTime() < hours * 3600 * 1000) return;
+      busy = true;
+      try { const b = await createBackup('auto', 'Automatic daily backup'); console.log(`[backup] auto #${b.id} ${b.tables} tables ${b.rows} rows ${b.bytes} bytes`); if (global.nsfPanels && global.nsfPanels.logActivity) global.nsfPanels.logActivity('system', 'auto-backup', 'Automatic backup created', `#${b.id} · ${b.tables} tables · ${b.rows} rows`, null, 200); }
+      finally { busy = false; }
+    } catch (e) { console.error('AUTO BACKUP ERROR:', e.message); if (global.nsfPanels && global.nsfPanels.logError) global.nsfPanels.logError('backup', '', '', '', 500, 'Auto backup failed: ' + clip(e.message, 300)); }
   }
-  async function readLog(table, cols, req, res) {
-    try {
-      await ready; const q = req.query || {}; const where = [], vals = [];
-      const add = (sql, v) => { vals.push(v); where.push(sql.replace(/\?/g, '$' + vals.length)); };
-      if (/^\d{4}-\d{2}-\d{2}$/.test(String(q.from || ''))) add("(at AT TIME ZONE 'Asia/Kolkata')::date >= ?::date", q.from);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(String(q.to || ''))) add("(at AT TIME ZONE 'Asia/Kolkata')::date <= ?::date", q.to);
-      if (PANEL_KEYS.has(String(q.panel || ''))) add('panel = ?', q.panel);
-      const term = clip(q.q, 60).replace(/[%_]/g, '');
-      if (term) add(table === 'nsf_activity_log' ? "(action ILIKE ? OR coalesce(detail,'') ILIKE ? OR coalesce(actor,'') ILIKE ?)" : "(coalesce(message,'') ILIKE ? OR coalesce(path,'') ILIKE ?)", '%' + term + '%');
-      const limit = Math.min(500, Math.max(1, parseInt(q.limit, 10) || 100)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
-      const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
-      const total = (await pool.query(`SELECT COUNT(*)::int AS n FROM ${table} ${w}`, vals)).rows[0].n;
-      const rows = (await pool.query(`SELECT ${cols} FROM ${table} ${w} ORDER BY at DESC, id DESC LIMIT ${limit} OFFSET ${offset}`, vals)).rows;
-      res.set('Cache-Control', 'no-store').json({ total, rows });
-    } catch (e) { console.error('LOG READ ERROR', e); res.status(500).json({ error: 'Could not load the log.' }); }
+  if (process.env.NODE_ENV !== 'test' && !process.env.NSF_NO_AUTO_BACKUP) {
+    setTimeout(autoTick, 3 * 60 * 1000).unref();
+    setInterval(autoTick, 3 * 3600 * 1000).unref();
   }
-  app.get('/api/control/logs/activity', requireAdmin, adminOnly, needControl, (req, res) => readLog('nsf_activity_log', 'id,at,panel,actor,action,detail,method,path,status,ip', req, res));
-  app.get('/api/control/logs/errors', requireAdmin, adminOnly, needControl, (req, res) => readLog('nsf_error_log', 'id,at,source,panel,method,path,status,message', req, res));
-
-  /* ---------------- shared guards ---------------- */
-  const roles = (...r) => (req, res, next) => (r.includes(req.userRole) ? next() : res.status(403).json({ error: 'Not allowed for this panel.' }));
-  const idOk = (req, res) => (/^\d+$/.test(String(req.params.id)) ? true : (res.status(400).json({ error: 'Invalid id.' }), false));
-  const dateOrNull = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? d : null);
-
-  /* ---------------- Coordination: officers ---------------- */
-  const coord = roles('admin', 'coordinator');
-  app.get('/api/coord/officers', requireAdmin, coord, async (req, res) => { try { await ready; res.set('Cache-Control', 'no-store').json({ officers: (await pool.query('SELECT * FROM nsf_officers ORDER BY active DESC, name LIMIT 500')).rows }); } catch (e) { res.status(500).json({ error: 'Could not load officers.' }); } });
-  function officerFields(b) {
-    const name = clip(b.name, 90), post = clip(b.post, 80), phone = String(b.phone || '').replace(/\D/g, '').slice(-10);
-    if (name.length < 2 || post.length < 2 || (phone && !/^[6-9]\d{9}$/.test(phone))) return null;
-    return { name, post, phone, email: clip(b.email, 160), active: b.active !== false && b.active !== 'false' };
-  }
-  app.post('/api/coord/officers', requireAdmin, coord, async (req, res) => {
-    try { await ready; const f = officerFields(req.body || {}); if (!f) return res.status(400).json({ error: 'Name, post and a valid 10-digit mobile are required.' }); res.status(201).json({ officer: (await pool.query('INSERT INTO nsf_officers(name,post,phone,email,active) VALUES($1,$2,$3,$4,$5) RETURNING *', [f.name, f.post, f.phone || null, f.email || null, f.active])).rows[0] }); } catch (e) { res.status(500).json({ error: 'Could not save.' }); }
-  });
-  app.put('/api/coord/officers/:id', requireAdmin, coord, async (req, res) => {
-    try { await ready; if (!idOk(req, res)) return; const f = officerFields(req.body || {}); if (!f) return res.status(400).json({ error: 'Name, post and a valid 10-digit mobile are required.' }); const r = await pool.query('UPDATE nsf_officers SET name=$2,post=$3,phone=$4,email=$5,active=$6 WHERE id=$1 RETURNING *', [req.params.id, f.name, f.post, f.phone || null, f.email || null, f.active]); if (!r.rows.length) return res.status(404).json({ error: 'Not found.' }); res.json({ officer: r.rows[0] }); } catch (e) { res.status(500).json({ error: 'Could not update.' }); }
-  });
-  app.delete('/api/coord/officers/:id', requireAdmin, coord, async (req, res) => { try { await ready; if (!idOk(req, res)) return; await pool.query('DELETE FROM nsf_officers WHERE id=$1', [req.params.id]); res.json({ ok: true }); } catch (e) { res.status(500).json({ error: 'Could not delete.' }); } });
-
-  /* ---------------- Coordination: tasks ---------------- */
-  const TASK_STATUS = ['todo', 'progress', 'review', 'done'], PRIO = ['low', 'medium', 'high'];
-  function taskFields(b, partial) {
-    const f = {};
-    if (!partial || b.title !== undefined) { f.title = clip(b.title, 200); if (f.title.length < 3) return null; }
-    if (!partial || b.department !== undefined) f.department = clip(b.department, 80);
-    if (!partial || b.owner !== undefined) f.owner = clip(b.owner, 90);
-    if (!partial || b.priority !== undefined) { f.priority = PRIO.includes(b.priority) ? b.priority : 'medium'; }
-    if (!partial || b.status !== undefined) { f.status = TASK_STATUS.includes(b.status) ? b.status : 'todo'; }
-    if (!partial || b.dueDate !== undefined) f.due_date = dateOrNull(b.dueDate);
-    if (!partial || b.notes !== undefined) f.notes = String(b.notes || '').slice(0, 3000);
-    return f;
-  }
-  app.get('/api/coord/tasks', requireAdmin, coord, async (req, res) => { try { await ready; res.set('Cache-Control', 'no-store').json({ tasks: (await pool.query("SELECT id,title,department,owner,priority,status,to_char(due_date,'YYYY-MM-DD') AS due_date,notes,created_by,created_at,updated_at,completed_at, (due_date IS NOT NULL AND due_date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND status <> 'done') AS overdue FROM nsf_coord_tasks ORDER BY (status='done'), due_date NULLS LAST, id DESC LIMIT 800")).rows }); } catch (e) { res.status(500).json({ error: 'Could not load tasks.' }); } });
-  app.post('/api/coord/tasks', requireAdmin, coord, async (req, res) => {
-    try { await ready; const f = taskFields(req.body || {}, false); if (!f) return res.status(400).json({ error: 'Task title (3+ characters) is required.' }); const r = await pool.query('INSERT INTO nsf_coord_tasks(title,department,owner,priority,status,due_date,notes,created_by,completed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $5=\'done\' THEN NOW() END) RETURNING *', [f.title, f.department || null, f.owner || null, f.priority, f.status, f.due_date, f.notes || null, req.userName || req.userRole]); res.status(201).json({ task: r.rows[0] }); } catch (e) { console.error('TASK CREATE', e); res.status(500).json({ error: 'Could not save the task.' }); }
-  });
-  app.put('/api/coord/tasks/:id', requireAdmin, coord, async (req, res) => {
-    try {
-      await ready; if (!idOk(req, res)) return; const f = taskFields(req.body || {}, true); if (!f || !Object.keys(f).length) return res.status(400).json({ error: 'Nothing valid to update.' });
-      const sets = [], vals = [req.params.id]; Object.entries(f).forEach(([k, v]) => { vals.push(v); sets.push(`${k}=$${vals.length}`); });
-      if (f.status) sets.push(f.status === 'done' ? 'completed_at=COALESCE(completed_at,NOW())' : 'completed_at=NULL');
-      sets.push('updated_at=NOW()');
-      const r = await pool.query(`UPDATE nsf_coord_tasks SET ${sets.join(',')} WHERE id=$1 RETURNING *`, vals); if (!r.rows.length) return res.status(404).json({ error: 'Not found.' }); res.json({ task: r.rows[0] });
-    } catch (e) { console.error('TASK UPDATE', e); res.status(500).json({ error: 'Could not update the task.' }); }
-  });
-  app.delete('/api/coord/tasks/:id', requireAdmin, coord, async (req, res) => { try { await ready; if (!idOk(req, res)) return; await pool.query('DELETE FROM nsf_coord_tasks WHERE id=$1', [req.params.id]); res.json({ ok: true }); } catch (e) { res.status(500).json({ error: 'Could not delete.' }); } });
-
-  /* ---------------- reports received from officers ---------------- */
-  app.get('/api/coord/reports', requireAdmin, coord, async (req, res) => {
-    try { await ready; const t = ['daily', 'weekly', 'other'].includes(String(req.query.type)) ? req.query.type : null; res.set('Cache-Control', 'no-store').json({ reports: (await pool.query("SELECT id,officer_name,officer_post,report_type,to_char(report_date,'YYYY-MM-DD') AS report_date,summary,source,created_by,created_at FROM nsf_coord_reports " + (t ? 'WHERE report_type=$1 ' : '') + 'ORDER BY report_date DESC, id DESC LIMIT 300', t ? [t] : [])).rows }); } catch (e) { res.status(500).json({ error: 'Could not load reports.' }); }
-  });
-  app.post('/api/coord/reports', requireAdmin, roles('admin', 'coordinator', 'secretary', 'education'), async (req, res) => {
-    try {
-      await ready; const b = req.body || {}; const own = req.userRole !== 'admin' && req.userRole !== 'coordinator';
-      const name = own ? ROLE_LABEL[req.userRole] : clip(b.officerName, 90), post = own ? ROLE_LABEL[req.userRole] + ' panel' : clip(b.officerPost, 80);
-      const type = ['daily', 'weekly', 'other'].includes(b.reportType) ? b.reportType : 'daily', date = dateOrNull(b.reportDate) || new Date().toISOString().slice(0, 10), summary = String(b.summary || '').trim().slice(0, 6000);
-      const source = (b.source === 'generated' && !own) ? 'generated' : 'received';
-      if (name.length < 2 || summary.length < 10) return res.status(400).json({ error: 'Officer name and a report (10+ characters) are required.' });
-      const r = await pool.query('INSERT INTO nsf_coord_reports(officer_name,officer_post,report_type,report_date,summary,source,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *', [name, post || null, type, date, summary, source, req.userName || req.userRole]);
-      res.status(201).json({ report: r.rows[0] });
-    } catch (e) { console.error('REPORT SAVE', e); res.status(500).json({ error: 'Could not save the report.' }); }
-  });
-  app.delete('/api/coord/reports/:id', requireAdmin, coord, async (req, res) => { try { await ready; if (!idOk(req, res)) return; await pool.query('DELETE FROM nsf_coord_reports WHERE id=$1', [req.params.id]); res.json({ ok: true }); } catch (e) { res.status(500).json({ error: 'Could not delete.' }); } });
-
-  /* ---------------- summary + daily / weekly progress report ---------------- */
-  app.get('/api/coord/summary', requireAdmin, coord, async (req, res) => {
-    try {
-      await ready; const q = (s, v) => pool.query(s, v || []);
-      const [st, od, wk, lb, rp, ac, dept] = await Promise.all([
-        q("SELECT status,COUNT(*)::int AS n FROM nsf_coord_tasks GROUP BY status"),
-        q("SELECT COUNT(*)::int AS n FROM nsf_coord_tasks WHERE status<>'done' AND due_date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date"),
-        q("SELECT COUNT(*)::int AS n FROM nsf_coord_tasks WHERE status<>'done' AND due_date BETWEEN (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND (NOW() AT TIME ZONE 'Asia/Kolkata')::date + 7"),
-        q("SELECT COALESCE(NULLIF(owner,''),'—') AS owner, COUNT(*) FILTER (WHERE status='done')::int AS done, COUNT(*)::int AS total FROM nsf_coord_tasks GROUP BY 1 ORDER BY done DESC, total DESC LIMIT 6"),
-        q("SELECT COUNT(*)::int AS n FROM nsf_coord_reports WHERE created_at > NOW() - INTERVAL '7 days'"),
-        q("SELECT COUNT(*)::int AS n FROM nsf_activity_log WHERE at > NOW() - INTERVAL '7 days' AND panel IS NOT NULL"),
-        q("SELECT COALESCE(NULLIF(department,''),'—') AS department, COUNT(*)::int AS n FROM nsf_coord_tasks WHERE status<>'done' GROUP BY 1 ORDER BY n DESC LIMIT 6")
-      ]);
-      const by = { todo: 0, progress: 0, review: 0, done: 0 }; st.rows.forEach((x) => { by[x.status] = x.n; });
-      res.set('Cache-Control', 'no-store').json({ byStatus: by, total: Object.values(by).reduce((a, b) => a + b, 0), overdue: od.rows[0].n, dueThisWeek: wk.rows[0].n, leaderboard: lb.rows, reportsWeek: rp.rows[0].n, activityWeek: ac.rows[0].n, departments: dept.rows });
-    } catch (e) { console.error('COORD SUMMARY', e); res.status(500).json({ error: 'Could not load the summary.' }); }
-  });
-  app.get('/api/coord/progress-report', requireAdmin, coord, async (req, res) => {
-    try {
-      await ready; const weekly = String(req.query.period) === 'weekly', days = weekly ? 7 : 1;
-      const since = `(NOW() AT TIME ZONE 'Asia/Kolkata')::date - ${days - 1}`;
-      const tz = "(%s AT TIME ZONE 'Asia/Kolkata')::date >= " + since;
-      const [done, made, over, reps, act] = await Promise.all([
-        pool.query(`SELECT title,owner,department FROM nsf_coord_tasks WHERE completed_at IS NOT NULL AND ${tz.replace('%s', 'completed_at')} ORDER BY completed_at DESC LIMIT 100`),
-        pool.query(`SELECT title,owner,department,status FROM nsf_coord_tasks WHERE ${tz.replace('%s', 'created_at')} ORDER BY id DESC LIMIT 100`),
-        pool.query("SELECT title,owner,department,to_char(due_date,'DD-MM-YYYY') AS due FROM nsf_coord_tasks WHERE status<>'done' AND due_date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date ORDER BY due_date LIMIT 100"),
-        pool.query(`SELECT officer_name,officer_post,report_type,left(summary,200) AS summary FROM nsf_coord_reports WHERE source='received' AND ${tz.replace('%s', 'created_at')} ORDER BY id DESC LIMIT 100`),
-        pool.query(`SELECT COALESCE(panel,'—') AS panel, COUNT(*)::int AS n FROM nsf_activity_log WHERE ${tz.replace('%s', 'at')} AND action NOT LIKE 'Login%' GROUP BY 1 ORDER BY n DESC`)
-      ]);
-      res.set('Cache-Control', 'no-store').json({ period: weekly ? 'weekly' : 'daily', days, completed: done.rows, created: made.rows, overdue: over.rows, reports: reps.rows, activity: act.rows });
-    } catch (e) { console.error('PROGRESS REPORT', e); res.status(500).json({ error: 'Could not build the report.' }); }
-  });
-
-  /* ---------------- Education ---------------- */
-  const edu = roles('admin', 'education');
-  const KIND = ['class', 'workshop', 'scholarship', 'camp', 'other'], PST = ['planned', 'running', 'completed'];
-  function progFields(b) {
-    const title = clip(b.title, 160); if (title.length < 3) return null;
-    return { title, kind: KIND.includes(b.kind) ? b.kind : 'class', location: clip(b.location, 120), schedule: clip(b.schedule, 160), start: dateOrNull(b.startDate), seats: Math.max(0, Math.min(100000, parseInt(b.seats, 10) || 0)), enrolled: Math.max(0, Math.min(100000, parseInt(b.enrolled, 10) || 0)), status: PST.includes(b.status) ? b.status : 'planned', notes: String(b.notes || '').slice(0, 3000) };
-  }
-  app.get('/api/edu/programs', requireAdmin, edu, async (req, res) => { try { await ready; res.set('Cache-Control', 'no-store').json({ programs: (await pool.query("SELECT id,title,kind,location,schedule_text,to_char(start_date,'YYYY-MM-DD') AS start_date,seats,enrolled,status,notes FROM nsf_edu_programs ORDER BY (status='completed'), start_date NULLS LAST, id DESC LIMIT 300")).rows }); } catch (e) { res.status(500).json({ error: 'Could not load programs.' }); } });
-  app.post('/api/edu/programs', requireAdmin, edu, async (req, res) => { try { await ready; const f = progFields(req.body || {}); if (!f) return res.status(400).json({ error: 'Program title (3+ characters) is required.' }); res.status(201).json({ program: (await pool.query('INSERT INTO nsf_edu_programs(title,kind,location,schedule_text,start_date,seats,enrolled,status,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *', [f.title, f.kind, f.location || null, f.schedule || null, f.start, f.seats, f.enrolled, f.status, f.notes || null])).rows[0] }); } catch (e) { res.status(500).json({ error: 'Could not save.' }); } });
-  app.put('/api/edu/programs/:id', requireAdmin, edu, async (req, res) => { try { await ready; if (!idOk(req, res)) return; const f = progFields(req.body || {}); if (!f) return res.status(400).json({ error: 'Program title (3+ characters) is required.' }); const r = await pool.query('UPDATE nsf_edu_programs SET title=$2,kind=$3,location=$4,schedule_text=$5,start_date=$6,seats=$7,enrolled=$8,status=$9,notes=$10 WHERE id=$1 RETURNING *', [req.params.id, f.title, f.kind, f.location || null, f.schedule || null, f.start, f.seats, f.enrolled, f.status, f.notes || null]); if (!r.rows.length) return res.status(404).json({ error: 'Not found.' }); res.json({ program: r.rows[0] }); } catch (e) { res.status(500).json({ error: 'Could not update.' }); } });
-  app.delete('/api/edu/programs/:id', requireAdmin, edu, async (req, res) => { try { await ready; if (!idOk(req, res)) return; await pool.query('DELETE FROM nsf_edu_programs WHERE id=$1', [req.params.id]); res.json({ ok: true }); } catch (e) { res.status(500).json({ error: 'Could not delete.' }); } });
-  app.get('/api/edu/summary', requireAdmin, edu, async (req, res) => {
-    try {
-      await ready; const safe = async (s) => { try { return (await pool.query(s)).rows; } catch (e) { return []; } };
-      const [apps, recent, progs, certs] = await Promise.all([
-        safe("SELECT lower(coalesce(data->>'status','pending')) AS status, COUNT(*)::int AS n FROM internships GROUP BY 1"),
-        safe("SELECT id, data->>'studentName' AS name, data->>'collegeName' AS college, lower(coalesce(data->>'status','pending')) AS status, created_at FROM internships ORDER BY created_at DESC LIMIT 6"),
-        safe('SELECT status, COUNT(*)::int AS n, COALESCE(SUM(seats),0)::int AS seats, COALESCE(SUM(enrolled),0)::int AS enrolled FROM nsf_edu_programs GROUP BY status'),
-        safe("SELECT COUNT(*)::int AS n FROM internships WHERE lower(coalesce(data->>'status',''))='issued'")
-      ]);
-      res.set('Cache-Control', 'no-store').json({ applications: apps, recent, programs: progs, issued: certs[0] ? certs[0].n : 0 });
-    } catch (e) { res.status(500).json({ error: 'Could not load the summary.' }); }
-  });
-
-  global.nsfPanels = { isEnabled, afterRequest, logActivity, logError, PANELS, refresh };
-  global.nsfErrorMW = errorMiddleware;
-  return { ready };
+  global.nsfSec.backupNow = createBackup;
 };
+module.exports._internals = { totpMatch, hotp, b32enc, b32dec, hashCode };
