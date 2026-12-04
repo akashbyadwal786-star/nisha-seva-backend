@@ -115,7 +115,8 @@ app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false 
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: 20,
+  skipSuccessfulRequests: true,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: { error: 'Too many login attempts. Please wait 15 minutes and try again.' }
@@ -217,7 +218,7 @@ app.use((req, res, next) => (global.nsfErrorMW ? global.nsfErrorMW(req, res, nex
 app.use('/api', (req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
     res.on('finish', () => {
-      if (res.statusCode < 400) { try { nsfClearAdminListCache(); } catch (_) {} }
+      if (res.statusCode < 400) { try { nsfClearAdminListCache(); } catch (_) {} try { if (global.nsfSummaryBust) global.nsfSummaryBust(); } catch (_) {} try { nsfVolPhotoCache.clear(); } catch (_) {} }
     });
   }
   next();
@@ -1419,10 +1420,11 @@ function nsfStripInlinePayload(value) {
   return out;
 }
 
+const nsfVolPhotoCache = new Map();
 const nsfAdminListCache = new Map();
 const nsfAdminListInflight = new Map();
 let nsfAdminListGeneration = 0;
-const NSF_ADMIN_LIST_CACHE_TTL_MS = 15000;
+const NSF_ADMIN_LIST_CACHE_TTL_MS = 60000;
 
 function nsfGetCachedList(key) {
   const entry = nsfAdminListCache.get(key);
@@ -1809,6 +1811,14 @@ function submissionRoutes(
               );
             } catch (sidecarError) {
               if (sidecarError && sidecarError.code === '42P01') nsfStability.state.internship = false; else throw sidecarError;
+            }
+          }
+          const sideTbl = summaryOnly && !boundedInternshipList && ({ volunteers: ['volunteer', 'nsf_volunteer_list_cache'], members: ['member', 'nsf_member_list_cache'] })[name];
+          if (!result && sideTbl && nsfStability.state[sideTbl[0]]) {
+            try {
+              result = await pool.query(`SELECT id, created_at, data FROM ${sideTbl[1]} ORDER BY created_at DESC, id DESC`);
+            } catch (sidecarError) {
+              if (sidecarError && sidecarError.code === '42P01') nsfStability.state[sideTbl[0]] = false; else throw sidecarError;
             }
           }
           if (!result) {
@@ -2862,10 +2872,13 @@ app.get('/api/volunteers/:id/photo', requireAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid volunteer ID' });
+    res.set('Cache-Control', 'private, max-age=600');
+    if (nsfVolPhotoCache.has(id)) return res.json({ photoUrl: nsfVolPhotoCache.get(id) });
     const r = await pool.query("SELECT data->>'photoUrl' AS photo FROM volunteers WHERE id=$1 LIMIT 1", [id]);
     if (!r.rows.length) return res.status(404).json({ error: 'Volunteer not found' });
-    res.set('Cache-Control', 'private, max-age=300');
-    return res.json({ photoUrl: r.rows[0].photo || '' });
+    const photo = r.rows[0].photo || '';
+    if (photo.length < 600000) { nsfVolPhotoCache.set(id, photo); if (nsfVolPhotoCache.size > 60) nsfVolPhotoCache.delete(nsfVolPhotoCache.keys().next().value); }
+    return res.json({ photoUrl: photo });
   } catch (error) {
     console.error('GET /api/volunteers/:id/photo:', error);
     return res.status(500).json({ error: 'Photo load नहीं हो सकी।' });
