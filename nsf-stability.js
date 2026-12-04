@@ -33,7 +33,7 @@ function guard(app, pool) {
 
 const STRIP = (col) => `COALESCE((SELECT jsonb_object_agg(k, CASE WHEN k = 'projectFile' AND jsonb_typeof(v) = 'object' THEN jsonb_strip_nulls(jsonb_build_object('name', v->'name', 'type', v->'type', 'size', v->'size')) ELSE v END) FROM jsonb_each(${col}) AS e(k, v) WHERE NOT (jsonb_typeof(v) = 'string' AND (v #>> '{}') LIKE 'data:%;base64,%')), '{}'::jsonb)`;
 
-const state = { project: false, internship: false };
+const state = { project: false, internship: false, volunteer: false, member: false };
 global.nsfSidecar = state;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -80,7 +80,9 @@ function setupListSidecars(pool, waitFor) {
     try { await waitFor; } catch (e) { return; }
     for (const job of [
       ['project', 'project_submissions', 'nsf_project_submission_list_cache', 'nsf_project_list_cache_trg', 'nsf_sync_project_list_cache'],
-      ['internship', 'internships', 'nsf_internship_list_cache', 'nsf_internship_list_cache_trg', 'nsf_sync_internship_list_cache']
+      ['internship', 'internships', 'nsf_internship_list_cache', 'nsf_internship_list_cache_trg', 'nsf_sync_internship_list_cache'],
+      ['volunteer', 'volunteers', 'nsf_volunteer_list_cache', 'nsf_volunteer_list_cache_trg', 'nsf_sync_volunteer_list_cache'],
+      ['member', 'members', 'nsf_member_list_cache', 'nsf_member_list_cache_trg', 'nsf_sync_member_list_cache']
     ]) {
       try { await ensureOne(pool, job[0], job[1], job[2], job[3], job[4]); state[job[0]] = true; }
       catch (e) { state[job[0]] = false; console.error(`[LIST CACHE] ${job[0]} setup failed (falling back to direct queries):`, e.message || e); }
