@@ -388,7 +388,7 @@ registerStudentImpactRoutes({ app, pool, requireAdmin, publicFormLimiter });
 app.post(
   '/api/admin/login',
   authLimiter,
-  (req, res) => {
+  async (req, res) => {
 
     const {
       username,
@@ -399,6 +399,14 @@ app.post(
       username === ADMIN_USERNAME &&
       password === ADMIN_PASSWORD
     ) {
+
+      /* 2-step verification (only when the Master Admin has switched it on) */
+      try {
+        if (global.nsfSec && await global.nsfSec.needs2fa()) {
+          res.locals.nsf2fa = true;
+          return res.json({ need2fa: true, challenge: global.nsfSec.makeChallenge(username) });
+        }
+      } catch (twoFaError) { console.error('2FA gate error:', twoFaError.message); }
 
       const token =
         crypto.randomBytes(24)
@@ -4426,17 +4434,21 @@ app.post('/api/student/forgot-password', authLimiter, async (req,res) => {
     await pool.query('UPDATE internship_password_resets SET used=TRUE WHERE lower(email)=lower($1) AND used=FALSE',[email]);
     await pool.query('INSERT INTO internship_password_resets (email,otp_hash,expires_at,attempts,used) VALUES ($1,$2,$3,0,FALSE)',[email,`${salt}:${otpHash}`,new Date(Date.now()+10*60*1000)]);
     const transport = getMailTransport();
-    await transport.sendMail({
+    /* Answer the student at once; the mail goes out in the background (SMTP can take 3-6 s).
+       Sending failures are written to the log instead of making the student wait. */
+    res.status(200).json(generic);
+    transport.sendMail({
       from: process.env.SMTP_FROM || process.env.SMTP_USER,
       to: email,
       subject: 'Nisha Seva Foundation Student Portal — Password Reset OTP',
       text: `Your password reset OTP is ${otp}. It expires in 10 minutes. If you did not request this, ignore this email.`,
       html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;border:1px solid #dfe8e2;border-radius:16px"><h2 style="color:#0f5132">Nisha Seva Foundation</h2><p>Your Student Portal password reset code is:</p><p style="font-size:32px;font-weight:bold;letter-spacing:8px">${otp}</p><p>This code expires in 10 minutes. Never share it with anyone.</p></div>`
-    });
-    return res.status(200).json(generic);
+    }).catch((mailError) => { console.error('STUDENT FORGOT PASSWORD MAIL ERROR:', mailError.message); });
+    return;
   } catch(error) {
     console.error('STUDENT FORGOT PASSWORD ERROR:',error.message);
-    return res.status(200).json(generic);
+    if (!res.headersSent) return res.status(200).json(generic);
+    return;
   }
 });
 app.post('/api/student/reset-password', authLimiter, async (req,res) => {
@@ -4847,6 +4859,16 @@ try {
   });
 }
 catch (settingsInitError) { console.error('nsf-settings-routes failed to load:', settingsInitError); }
+
+/* Security: admin 2-step verification + database backup / restore (additive, fails safe) */
+try {
+  require('./nsf-security-routes')({
+    app, pool, requireAdmin, authLimiter, sessions, SESSION_TTL_MS,
+    ADMIN_USERNAME, ADMIN_PASSWORD,
+    afterRestore: () => { try { nsfClearAdminListCache(); } catch (_) {} try { if (global.nsfPanels && global.nsfPanels.refresh) global.nsfPanels.refresh().catch(() => {}); } catch (_) {} }
+  });
+}
+catch (securityInitError) { console.error('nsf-security-routes failed to load:', securityInitError); }
 
 require('./nsf-growth-routes')({
   getCommunityReady: () => communityRequestsTableReady,
