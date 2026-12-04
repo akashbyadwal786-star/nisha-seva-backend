@@ -19,12 +19,12 @@ const ROLE_LABEL = { admin: 'Master Admin', coordinator: 'Coordination', educati
 module.exports = function registerPanels(o) {
   const { app, pool, requireAdmin, authLimiter, sessions, SESSION_TTL_MS, ADMIN_PASSWORD } = o;
   const envCreds = o.envCreds || {};
-  const state = { panels: {}, control: null };
+  const state = { panels: {}, control: null, loaded: false };
   const controlSessions = new Map();
   const CONTROL_TTL = 30 * 60 * 1000;
 
   /* ---------------- tables ---------------- */
-  const ready = (async () => {
+  const initOnce = async () => {
     await pool.query(`CREATE TABLE IF NOT EXISTS nsf_panels (key VARCHAR(40) PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT TRUE, username VARCHAR(80), pw_hash TEXT, pw_salt TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_by VARCHAR(80))`);
     await pool.query(`CREATE TABLE IF NOT EXISTS nsf_activity_log (id BIGSERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT NOW(), panel VARCHAR(40), actor VARCHAR(80), action VARCHAR(160) NOT NULL, detail TEXT, method VARCHAR(8), path VARCHAR(220), status INT, ip VARCHAR(60))`);
     await pool.query('CREATE INDEX IF NOT EXISTS nsf_activity_at ON nsf_activity_log(at DESC)');
@@ -37,14 +37,24 @@ module.exports = function registerPanels(o) {
     await pool.query("DELETE FROM nsf_activity_log WHERE at < NOW() - INTERVAL '400 days'");
     await pool.query("DELETE FROM nsf_error_log WHERE at < NOW() - INTERVAL '400 days'");
     await refresh();
-  })();
-  ready.catch((e) => console.error('PANELS INIT ERROR', e));
+  };
+  /* Self-healing readiness: if the database was unreachable at start-up (Supabase restart,
+     pooler hiccup, Hostinger cold start) the next request simply tries again. Before this a
+     single failed start-up left the panels broken until the whole app was restarted. */
+  let readyP = null;
+  function ensureReady() {
+    if (!readyP) readyP = initOnce().catch((e) => { readyP = null; console.error('PANELS INIT ERROR (will retry on next request)', e && e.message || e); throw e; });
+    return readyP;
+  }
+  const ready = { then: (a, b) => ensureReady().then(a, b), catch: (f) => ensureReady().catch(f) };
+  ensureReady().catch(() => {});
+  setInterval(() => { if (!readyP) ensureReady().catch(() => {}); }, 15000).unref();
 
   async function refresh() {
     const r = await pool.query('SELECT key,enabled,username,pw_hash,pw_salt,updated_at,updated_by FROM nsf_panels');
     const m = {}; let control = null;
     r.rows.forEach((x) => { if (x.key === '_control') control = x; else m[x.key] = x; });
-    state.panels = m; state.control = control;
+    state.panels = m; state.control = control; state.loaded = true;
   }
   setInterval(() => { refresh().catch(() => {}); }, 20000).unref();
 
@@ -103,22 +113,38 @@ module.exports = function registerPanels(o) {
 
   /* ---------------- login ---------------- */
   function killSessions(role) { for (const [t, s] of sessions) if (s && s.role === role) sessions.delete(t); }
+  /* Forgiving but safe comparison: user name ignores capital letters, stray spaces and wrapping
+     quotes (phone keyboards add them); password may differ only by leading/trailing spaces. */
+  const unq = (v) => { let t = String(v == null ? '' : v).trim(); if (t.length > 1 && /^(["'])[\s\S]*\1$/.test(t)) t = t.slice(1, -1).trim(); return t; };
+  const nu = (v) => unq(v).toLowerCase();
   function checkCreds(role, username, password) {
     const rec = state.panels[role];
-    if (rec && rec.pw_hash && rec.username) return eq(clip(username, 80), rec.username) && eq(hashPw(password, rec.pw_salt), rec.pw_hash);
+    const raw = String(password == null ? '' : password);
+    const pws = [raw]; if (raw.trim() !== raw) pws.push(raw.trim());
+    if (rec && rec.pw_hash && rec.username) {
+      if (!eq(nu(username), nu(rec.username))) return { ok: false, why: 'user name does not match the Control Center user name' };
+      const good = pws.some((p) => eq(hashPw(p, rec.pw_salt), rec.pw_hash));
+      return { ok: good, why: good ? '' : 'password does not match the Control Center password' };
+    }
     const env = envCreds[role];
     if (!env || !env.p) return null; // not configured
-    return eq(clip(username, 120), env.u) && eq(String(password || ''), env.p);
+    if (!eq(nu(username), nu(env.u))) return { ok: false, why: 'user name does not match the Hostinger variable' };
+    const good = pws.some((p) => eq(p, String(env.p)) || eq(p, unq(env.p)));
+    return { ok: good, why: good ? '' : 'password does not match the Hostinger variable' };
   }
   async function doLogin(role, req, res) {
     try {
       await ready;
       if (!PANEL_KEYS.has(role) || role === 'admin') return res.status(400).json({ error: 'Unknown panel.' });
+      let fresh = true;
+      try { await refresh(); } catch (e) { fresh = false; }
+      if (!fresh && !state.loaded) return res.status(503).json({ error: 'डेटाबेस अभी जवाब नहीं दे रहा। कृपया 10 सेकंड बाद दोबारा कोशिश करें। (आपका यूज़रनेम-पासवर्ड गलत नहीं माना गया है)' });
       if (!isEnabled(role)) { await logActivity(role, clip(req.body && req.body.username, 80), 'Login blocked · panel disabled by Master Admin', '', req, 403); return res.status(403).json({ error: 'यह पैनल अभी मास्टर एडमिन ने बंद (disable) किया हुआ है। / This panel is disabled by the Master Admin.', panelDisabled: true }); }
       const { username, password } = req.body || {};
-      const ok = checkCreds(role, username, password);
+      const chk = checkCreds(role, username, password);
+      const ok = chk === null ? null : chk.ok;
       if (ok === null) return res.status(503).json({ error: 'इस पैनल का यूज़रनेम-पासवर्ड अभी सेट नहीं है। मास्टर एडमिन Control Center से सेट करें। / Credentials not set for this panel.' });
-      if (!ok) { await logActivity(role, clip(username, 80), 'Login FAILED', '', req, 401); return res.status(401).json({ error: 'Invalid username or password' }); }
+      if (!ok) { await logActivity(role, clip(username, 80), 'Login FAILED', chk.why, req, 401); return res.status(401).json({ error: 'Invalid username or password' }); }
       const token = crypto.randomBytes(32).toString('hex');
       sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS, role, user: clip(username, 80) });
       await logActivity(role, clip(username, 80), 'Logged in', '', req, 200);
@@ -284,7 +310,7 @@ module.exports = function registerPanels(o) {
   }
   app.get('/api/coord/tasks', requireAdmin, coord, async (req, res) => { try { await ready; res.set('Cache-Control', 'no-store').json({ tasks: (await pool.query("SELECT id,title,department,owner,priority,status,to_char(due_date,'YYYY-MM-DD') AS due_date,notes,created_by,created_at,updated_at,completed_at, (due_date IS NOT NULL AND due_date < (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND status <> 'done') AS overdue FROM nsf_coord_tasks ORDER BY (status='done'), due_date NULLS LAST, id DESC LIMIT 800")).rows }); } catch (e) { res.status(500).json({ error: 'Could not load tasks.' }); } });
   app.post('/api/coord/tasks', requireAdmin, coord, async (req, res) => {
-    try { await ready; const f = taskFields(req.body || {}, false); if (!f) return res.status(400).json({ error: 'Task title (3+ characters) is required.' }); const r = await pool.query('INSERT INTO nsf_coord_tasks(title,department,owner,priority,status,due_date,notes,created_by,completed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $5=\'done\' THEN NOW() END) RETURNING *', [f.title, f.department || null, f.owner || null, f.priority, f.status, f.due_date, f.notes || null, req.userName || req.userRole]); res.status(201).json({ task: r.rows[0] }); } catch (e) { console.error('TASK CREATE', e); res.status(500).json({ error: 'Could not save the task.' }); }
+    try { await ready; const f = taskFields(req.body || {}, false); if (!f) return res.status(400).json({ error: 'Task title (3+ characters) is required.' }); const r = await pool.query('INSERT INTO nsf_coord_tasks(title,department,owner,priority,status,due_date,notes,created_by,completed_at) VALUES($1::text,$2::text,$3::text,$4::text,$5::text,$6::date,$7::text,$8::text,CASE WHEN $9::boolean THEN NOW() END) RETURNING *', [f.title, f.department || null, f.owner || null, f.priority, f.status, f.due_date, f.notes || null, String(req.userName || req.userRole || '').slice(0, 80), f.status === 'done']); res.status(201).json({ task: r.rows[0] }); } catch (e) { console.error('TASK CREATE', e); res.status(500).json({ error: 'Could not save the task. (' + String((e && (e.code ? e.code + ' ' : '') + (e && e.message)) || 'unknown').slice(0, 140) + ')' }); }
   });
   app.put('/api/coord/tasks/:id', requireAdmin, coord, async (req, res) => {
     try {
