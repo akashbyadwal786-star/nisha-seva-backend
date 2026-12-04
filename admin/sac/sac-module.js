@@ -872,6 +872,7 @@ function mount(root, ctx){
   function fv(f,k,d){var v=f[k];return (v!==undefined&&v!==null&&String(v).trim()!=='')?String(v).trim():(d===undefined?'':d)}
   function fd8(v){return v?fmtDate(v):''}
   var LT=[
+   {k:'custom',n:'Custom Letter (write your own text)',title:'LETTER',F:[],subj:function(f){return ''},body:function(f,o){return ''}},
    {k:'experience',n:'Experience Letter',title:'EXPERIENCE LETTER',F:[['person','Person name *'],['role','Role / position *'],['from','From','date'],['to','To','date'],['work','Work done','textarea']],
     subj:function(f){return 'Experience certificate — '+fv(f,'person','Name')},
     body:function(f,o){return 'To whom it may concern,\n\nThis is to certify that '+fv(f,'person','the person')+' has worked with '+o+' as '+fv(f,'role','Volunteer')+(f.from?' from '+fd8(f.from):'')+(f.to?' to '+fd8(f.to):' till date')+'.'+(f.work?' During this period they were engaged in '+fv(f,'work')+'.':'')+'\n\nTheir conduct, sincerity and dedication towards our mission were found to be commendable. We wish them every success in future endeavours.'}},
@@ -982,10 +983,10 @@ function mount(root, ctx){
       var dis=F.issued?' disabled':'',ok=F.issued&&F.issued.status==='issued',h='';
       if(kind==='letter'){
         h+='<div class="sac-card"><label>Letter type</label><select data-ff-type="1"'+dis+'>'+LT.map(function(t,i){return '<option value="'+i+'"'+(i===F.lt?' selected':'')+'>'+(i+1)+'. '+esc(t.n)+'</option>'}).join('')+'</select></div>';
-        h+='<div class="sac-card"><b>'+esc(cur().n)+' — details</b><div class="sac-form" style="margin-top:8px">'+cur().F.map(function(d){return inp(d,dis)}).join('')+'</div>'+
+        h+='<div class="sac-card">'+(cur().F.length?'<b>'+esc(cur().n)+' — details</b><div class="sac-form" style="margin-top:8px">'+cur().F.map(function(d){return inp(d,dis)}).join('')+'</div>':'<div class="sac-sub">Fill the addressee, subject and letter text below. The letter is placed on the NGO letterpad. Then press <b>Issue document</b> and <b>Download PDF</b>.</div>')+
            '<div class="sac-sub" style="margin:12px 0 6px"><b>Addressee &amp; signatory</b></div><div class="sac-form">'+LCOMMON.map(function(d){return inp(d,dis)}).join('')+'</div></div>';
         h+='<div class="sac-card"><div class="sac-form"><div style="grid-column:1/-1"><label>Subject</label><input data-ff="subject" value="'+esc(F.f.subject||'')+'"'+dis+'></div>'+
-           '<div style="grid-column:1/-1"><label>Letter text (you can edit freely)</label><textarea class="sac-ta" data-ff="body" rows="10"'+dis+'>'+esc(F.f.body||'')+'</textarea></div></div>'+
+           '<div style="grid-column:1/-1"><label>Letter text (you can edit freely)</label><textarea class="sac-ta" data-ff="body" rows="10" placeholder="Write the full letter text here (Hindi or English)"'+dis+'>'+esc(F.f.body||'')+'</textarea></div></div>'+
            '<div class="sac-row" style="margin-top:8px"><button class="sac-btn alt" data-fa="resettext"'+(F.issued?' disabled':'')+'>↺ Reset text from details</button><span id="f-ovf" class="sac-badge bad" style="display:none">Text is too long for one page — shorten it</span></div></div>';
       }else{
         h+='<div class="sac-card"><b>Internship certificate — student details</b><div class="sac-form" style="margin-top:8px">'+IFIELDS.map(function(d){return inp(d,dis)}).join('')+'</div></div>';
