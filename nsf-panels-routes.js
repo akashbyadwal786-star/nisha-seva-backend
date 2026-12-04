@@ -132,7 +132,7 @@ module.exports = function registerPanels(o) {
   /* master admin login is logged too */
   app.use('/api/admin/login', (req, res, next) => {
     if (req.method !== 'POST') return next();
-    res.on('finish', () => { logActivity('admin', clip(req.body && req.body.username, 80), res.statusCode === 200 ? 'Logged in' : 'Login FAILED', '', req, res.statusCode); });
+    res.on('finish', () => { logActivity('admin', clip(req.body && req.body.username, 80), res.statusCode === 200 ? (res.locals && res.locals.nsf2fa ? 'Password OK · waiting for 2-step code' : 'Logged in') : 'Login FAILED', '', req, res.statusCode); });
     next();
   });
 
@@ -371,7 +371,7 @@ module.exports = function registerPanels(o) {
     } catch (e) { res.status(500).json({ error: 'Could not load the summary.' }); }
   });
 
-  global.nsfPanels = { isEnabled, afterRequest, logActivity, logError, PANELS };
+  global.nsfPanels = { isEnabled, afterRequest, logActivity, logError, PANELS, refresh };
   global.nsfErrorMW = errorMiddleware;
   return { ready };
 };
