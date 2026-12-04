@@ -4789,6 +4789,102 @@ function flipface(el){
  Promise.all([jget('/api/documents'),jget('/api/public/transparency')]).then(function(r){var docs=arr(r[0]).length>0,t=r[1];show('transparency',docs||!!(t&&(t.live||t.content)))});
 })();
 </script>
+<style id="nsf-drag-css">
+#nsfA11yBtn,#nsfLangBtn{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;z-index:9993!important}
+#nsfA11yBtn.nsf-dragging,#nsfLangBtn.nsf-dragging{cursor:grabbing;opacity:.92;transform:scale(1.08);box-shadow:0 14px 34px rgba(0,0,0,.45)}
+#nsfA11yBtn,#nsfLangBtn{cursor:grab}
+@media(max-width:720px){
+ #nsfLangBtn{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ #nsfA11yBtn{bottom:calc(130px + env(safe-area-inset-bottom,0px))}
+}
+</style>
+<script id="nsf-drag-js">
+(function(){
+var KEY='nsf_btn_pos';
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){return {}}}
+function store(id,x,y){try{var o=load();o[id]=[Math.round(x),Math.round(y)];localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+function vw(){return document.documentElement.clientWidth||window.innerWidth}
+function vh(){return window.innerHeight}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+/* put the element at viewport position x,y (top-left), correcting for any zoom */
+function place(el,x,y){
+  var m=6;
+  var w=el.offsetWidth,h=el.offsetHeight;
+  x=clamp(x,m,Math.max(m,vw()-w-m));y=clamp(y,m,Math.max(m,vh()-h-m));
+  el.style.right='auto';el.style.bottom='auto';el.style.left=x+'px';el.style.top=y+'px';
+  return [x,y];
+}
+function movePanel(){
+  var p=document.getElementById('nsfA11y'),b=document.getElementById('nsfA11yBtn');
+  if(!p||!b||p.hidden)return;
+  var r=b.getBoundingClientRect(),W=vw(),H=vh(),pw=Math.min(350,W-24),m=12;
+  var below=r.top+r.height/2<H/2;
+  var room=below?(H-r.bottom-m-8):(r.top-m-8);
+  p.style.maxHeight=Math.max(180,room)+'px';
+  p.style.left=clamp(r.left,m,Math.max(m,W-pw-m))+'px';p.style.right='auto';
+  p.style.bottom='auto';
+  var ph=p.offsetHeight;
+  var top=below?r.bottom+8:r.top-8-ph;
+  p.style.top=clamp(top,m,Math.max(m,H-ph-m))+'px';
+}
+function makeDraggable(el){
+  if(!el||el.dataset.nsfDrag)return;el.dataset.nsfDrag='1';
+  var sx,sy,ox,oy,moved=false,down=false,pid=null,justDragged=false;
+  var saved=load()[el.id];
+  if(saved){place(el,saved[0],saved[1])}
+  el.setAttribute('title',(el.getAttribute('title')||'')||'Hold and drag to move');
+  el.addEventListener('pointerdown',function(e){
+    if(e.button!==undefined&&e.button!==0)return;
+    down=true;moved=false;pid=e.pointerId;
+    var r=el.getBoundingClientRect();sx=e.clientX;sy=e.clientY;ox=r.left;oy=r.top;
+    try{el.setPointerCapture(pid)}catch(_){}
+  });
+  el.addEventListener('pointermove',function(e){
+    if(!down||e.pointerId!==pid)return;
+    var dx=e.clientX-sx,dy=e.clientY-sy;
+    if(!moved&&Math.abs(dx)+Math.abs(dy)<8)return;
+    if(!moved){moved=true;el.classList.add('nsf-dragging')}
+    e.preventDefault();
+    place(el,ox+dx,oy+dy);movePanel();
+  });
+  function end(e){
+    if(!down||(e&&e.pointerId!==pid))return;down=false;
+    try{el.releasePointerCapture(pid)}catch(_){}
+    if(moved){
+      el.classList.remove('nsf-dragging');
+      var r=el.getBoundingClientRect();store(el.id,r.left,r.top);
+      justDragged=true;setTimeout(function(){justDragged=false},350);
+      movePanel();
+    }
+  }
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+  /* a drag must not count as a tap */
+  el.addEventListener('click',function(e){if(justDragged){e.stopImmediatePropagation();e.preventDefault()}},true);
+  /* keyboard: Shift + arrow keys move the button */
+  el.addEventListener('keydown',function(e){
+    if(!e.shiftKey||e.key.indexOf('Arrow')!==0)return;
+    var r=el.getBoundingClientRect(),d=24,x=r.left,y=r.top;
+    if(e.key==='ArrowLeft')x-=d;else if(e.key==='ArrowRight')x+=d;else if(e.key==='ArrowUp')y-=d;else y+=d;
+    e.preventDefault();place(el,x,y);var q=el.getBoundingClientRect();store(el.id,q.left,q.top);movePanel();
+  });
+}
+function keepInside(){
+  ['nsfA11yBtn','nsfLangBtn'].forEach(function(id){
+    var el=document.getElementById(id);if(!el||!el.style.left)return;
+    var r=el.getBoundingClientRect();place(el,r.left,r.top);
+  });
+  movePanel();
+}
+function init(){
+  makeDraggable(document.getElementById('nsfA11yBtn'));
+  makeDraggable(document.getElementById('nsfLangBtn'));
+  var p=document.getElementById('nsfA11y');
+  if(p&&!p.dataset.nsfObs){p.dataset.nsfObs='1';new MutationObserver(function(){movePanel()}).observe(p,{attributes:true,attributeFilter:['hidden']})}
+}
+var tries=0;(function wait(){init();if((!document.getElementById('nsfA11yBtn')||!document.getElementById('nsfLangBtn'))&&tries++<40)setTimeout(wait,250)})();
+window.addEventListener('resize',keepInside);window.addEventListener('orientationchange',function(){setTimeout(keepInside,250)});
+})();
+</script>
 </body>
 <style id="nsf-forms-open-fix">
 /* Ensure legacy form sections become visible inside their popup */
