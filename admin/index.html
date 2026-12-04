@@ -667,6 +667,16 @@ header{background:linear-gradient(120deg,#07111e,#13253a)!important;border-botto
 @keyframes fxbSpin2{to{rotate:360deg}}
 @media (prefers-reduced-motion:reduce){.fxb-2::before,.fxb-3::before,.fxb-4,.fxb-11::before,.fxb-12,.fxb-13,.fxb-14{animation:none!important}}
 </style>
+<style id="nsf-modal-input-fix">
+/* popups/forms always keep readable text, whatever admin theme (dark/light) is active */
+html body .modal .modalbox input,html body .modal .modalbox select,html body .modal .modalbox textarea,
+html body .nsf-edit-p input,html body .nsf-edit-p select,html body .nsf-edit-p textarea{color:#14273a!important;-webkit-text-fill-color:#14273a!important;background-color:#ffffff!important;border:1px solid #bccbda!important;opacity:1!important}
+html body .modal .modalbox input::placeholder,html body .modal .modalbox textarea::placeholder{color:#7b8b9b!important;-webkit-text-fill-color:#7b8b9b!important}
+html body .modal .modalbox input:disabled,html body .modal .modalbox input[readonly]{background-color:#eef2f6!important}
+html body .modal .modalbox select option{color:#14273a;background:#fff}
+html body .modal .modalbox label,html body .modal .modalbox h2,html body .modal .modalbox h3{color:#14273a!important}
+html body .modal .modalbox .small{color:#4a5d70!important}
+</style>
 </head>
 
 <body>
@@ -894,6 +904,26 @@ header{display:flex;align-items:center;justify-content:space-between;gap:14px;fl
 
 /* ===== login v2: split layout like the reference ===== */
 .pz-login{display:block;padding:0}
+.pz-login.pz1{display:flex;align-items:flex-start;justify-content:center;padding:28px 14px 40px}
+.pz-login.pz0{display:block;background:#f2f6fa;color:#20354a;padding:0;font-family:system-ui,'Segoe UI',Arial,sans-serif}
+.pz0 *{box-sizing:border-box}
+.pz0-card{max-width:520px;margin:40px auto;padding:26px 22px;background:#fff;border:1px solid #e3eaf1;border-radius:16px;box-shadow:0 8px 28px rgba(15,40,70,.1)}
+.pz0-head{text-align:center;margin-bottom:16px}.pz0-leaf{font-size:48px;line-height:1.1;filter:brightness(.72) saturate(1.2)}
+.pz0-head h2{margin:8px 0;color:#0b2035;font-size:30px;line-height:1.15;font-weight:800}.pz0-head p{margin:0;color:#4f6275;font-size:14px}
+.pz0-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+.pz0-t{display:flex;flex-direction:column;align-items:center;gap:4px;padding:13px 8px;border:1px solid #dfe7ef;background:#fff;color:#20354a;border-radius:12px;cursor:pointer;font:inherit}
+.pz0-t:last-child:nth-child(odd){grid-column:1/-1}
+.pz0-t span{font-size:22px}.pz0-t b{font-size:13.5px}
+.pz0-t.sel{background:linear-gradient(135deg,#0b3a5e,#1a6aa6);color:#fff;border-color:transparent}
+.pz0-t.off{opacity:.45}
+.pz0-card h3{margin:14px 0 2px;color:#0b2035;font-size:17px}.pz0-sub{font-size:12.5px;color:#6b7c8f;margin-bottom:6px}
+.pz0-card label{display:block;margin:12px 0 6px;font-size:14px;color:#20354a}
+.pz0-card input{width:100%;padding:12px 14px;border:1px solid #cfd9e4;border-radius:10px;font-size:16px;background:#fff;color:#111}
+.pz0-pw{position:relative}.pz0-pw input{padding-right:52px}
+.pz0-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:19px;padding:6px 10px;cursor:pointer}
+.pz0-go{width:100%;margin-top:18px;padding:13px;border:0;border-radius:10px;background:linear-gradient(135deg,#0b3a5e,#1a6aa6);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.pz0-go:disabled{opacity:.7}.pz0-go.ok{background:#16a34a}
+.pz0 #msg .err{margin-top:12px;padding:10px 12px;border-radius:10px;background:#fdecec;color:#b42318;border:1px solid #f5c2c0;font-size:13.5px}
 .pz-wrap{position:relative;z-index:2;max-width:1220px;margin:0 auto;min-height:100vh;padding:34px 28px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"brand card" "tiles card";grid-template-rows:auto 1fr;gap:6px 56px;align-items:start}
 .pz-brand{grid-area:brand;text-align:center;padding-top:6px}
 .pz-tiles{grid-area:tiles;align-self:start}
@@ -1145,7 +1175,32 @@ header{display:flex;align-items:center;justify-content:space-between;gap:14px;fl
       acacia(1330, 900, .5) + acacia(1590, 880, .85) + acacia(1650, 905, .55) + ppl +
       lv(1560, 6, 130, .55) + lv(1600, 60, 108, .7) + lv(1640, 120, 150, .6) + lv(1500, 0, 110, .4) + '<path d="M1672 40C1620 30 1580 20 1540 0" stroke="#1a3a10" stroke-width="3" fill="none"/></svg>';
   }
-  window.login = function (initial) {
+  var loginV2 = function (initial) {
+    var app = $('app'); if (!app) return;
+    var logo = typeof NSF_ID_LOGO !== 'undefined' ? NSF_ID_LOGO : '';
+    var fl = ''; for (var i = 0; i < 8; i++) fl += '<span class="pz-fl" style="--x:' + (3 + i * 12) + '%;--s:' + (22 + (i * 7) % 20) + 'px;--d:' + (14 + (i * 3) % 9) + 's;--w:-' + (i * 2.1) + 's">' + LEAF + '</span>';
+    var RIB = '<svg class="pz-rib tl" viewBox="0 0 600 320" preserveAspectRatio="none"><defs><linearGradient id="rg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a5d12"/><stop offset=".5" stop-color="#ffe9a0"/><stop offset="1" stop-color="#b8891b"/></linearGradient></defs><path d="M0 250C70 130 210 40 560 0L600 0C300 40 130 130 0 320Z" fill="url(#rg1)" opacity=".85"/><path d="M0 200C90 100 230 30 520 0" stroke="#ffe9a0" stroke-width="2" fill="none" opacity=".6"/></svg><svg class="pz-rib br" viewBox="0 0 600 320" preserveAspectRatio="none"><path d="M600 70C530 190 390 280 40 320L0 320C300 280 470 190 600 0Z" fill="url(#rg1)" opacity=".85"/><path d="M600 120C510 220 370 290 80 320" stroke="#ffe9a0" stroke-width="2" fill="none" opacity=".6"/></svg>';
+    var SAV = '<svg class="pz-sav" viewBox="0 0 900 260" preserveAspectRatio="xMidYMax slice"><defs><radialGradient id="sun" cx=".5" cy="1" r=".6"><stop offset="0" stop-color="#ffcf5a" stop-opacity=".9"/><stop offset=".4" stop-color="#e08a00" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><rect width="900" height="260" fill="url(#sun)"/><circle cx="330" cy="236" r="16" fill="#ffd36b"/><path d="M0 230C120 205 220 215 330 232 470 212 640 205 900 228V260H0Z" fill="#0a0703"/><g fill="#050402"><path d="M80 235v-60M80 185c-30-8-55-4-72 6 24-22 60-26 84-12 22-16 58-14 76 6-22-10-52-6-88 0z"/><path d="M560 235v-52M560 190c-26-6-48-2-66 8 22-20 54-24 76-10 22-14 52-10 68 8-20-8-44-4-78 4z"/><path d="M760 238v-30M760 212c-14-4-26-2-36 5 12-12 30-14 42-6 12-8 28-6 36 4-12-5-24-2-42 3z"/></g></svg>';
+    var SHIELD = '<svg class="pz-shield" viewBox="0 0 64 72"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".55" stop-color="#d4af37"/><stop offset="1" stop-color="#7a5d12"/></linearGradient></defs><path d="M32 3 58 12v22c0 17-11 29-26 35C17 63 6 51 6 34V12Z" fill="#14100a" stroke="url(#sg)" stroke-width="3.5"/><rect x="21" y="30" width="22" height="18" rx="3" fill="url(#sg)"/><path d="M25 30v-5a7 7 0 0 1 14 0v5" stroke="url(#sg)" stroke-width="3.5" fill="none"/><circle cx="32" cy="39" r="2.6" fill="#14100a"/></svg>';
+    var tiles = [{ key: 'admin', ic: '🛡', en: 'Master Admin', hi: 'मुख्य नियंत्रण', c: '#d4af37' }].concat(PANELS).map(function (p) { return '<button type="button" class="pz-dd-i pz-pt" data-k="' + p.key + '" style="--c:' + p.c + '" onclick="pz.pick(\'' + p.key + '\')"><i>' + p.ic + '</i><b>' + E(p.en) + '</b><small>' + E(p.hi) + '</small><em>सक्रिय</em></button>'; }).join('');
+    var remembered = ''; try { remembered = localStorage.getItem('nsf_last_user') || ''; } catch (e) { /* ignore */ }
+    app.innerHTML = '<div class="pz-login" id="pzLogin"><div class="pz-bg">' + RIB + SAV + fl + '</div><div class="pz-wrap">' +
+      '<section class="pz-brand"><div class="pz-crest"><div class="pz-leaf">' + LEAF + '</div><div class="pz-logo"><div>' + (logo ? '<img src="' + logo + '" alt="Nisha Seva Foundation">' : '<span style="font-size:40px">🌿</span>') + '</div></div><div class="pz-leaf r">' + LEAF + '</div></div>' +
+      '<h1 class="pz-bname">NISHA SEVA<br>FOUNDATION</h1><div class="pz-rbn"><span>👑</span><b id="pzTitle">NSF Master Admin Panel</b></div>' +
+      '<div class="pz-tags"><span>Education</span><span>Health</span><span>Environment</span></div></section>' +
+      '<section class="pz-tiles"><div class="pz-sep"><span>पैनल चुनें · Select Panel</span></div><div class="pz-tg">' + tiles + '</div></section>' +
+      '<section class="pz-card" id="pzCard" data-panel="admin">' + SHIELD +
+      '<h2 class="pz-title" id="pzHead">Admin Login</h2><div class="pz-sub" id="pzSub"></div>' +
+      '<form id="pzForm" autocomplete="on" onsubmit="return pz.submit(event)">' +
+      '<div class="pz-fld"><i class="pz-fi">👤</i><input id="user" autocomplete="username" placeholder="Username" value="' + E(remembered) + '" required><span class="pz-fe">⌾</span></div>' +
+      '<div class="pz-fld"><i class="pz-fi">🔒</i><input id="pass" type="password" autocomplete="current-password" placeholder="Password" required><button type="button" class="pz-eye" onclick="pz.eye()" aria-label="Show password">👁</button></div>' +
+      '<div class="pz-row"><label class="pz-rm"><input type="checkbox" id="pzRm"' + (remembered ? ' checked' : '') + '><span></span>Remember Me</label><a href="#" class="pz-fg" onclick="return pz.forgot()">🔑 Forgot Password?</a></div><div id="pzFgm"></div>' +
+      '<button class="pz-go" id="pzGo" type="submit"><span>🛡 Secure Admin Login  →</span></button><div id="msg"></div></form>' +
+      '<div class="pz-foot">🛡 Secure Access &nbsp;|&nbsp; Authorized Admins Only</div></section></div></div>';
+    pz.pick((initial && initial !== 'admin') ? initial : 'admin', true);
+    pz.loadStatus();
+  };
+  var loginV3 = function (initial) {
     var app = $('app'); if (!app) return;
     try { if (!document.getElementById('pz3font')) { var lk = document.createElement('link'); lk.id = 'pz3font'; lk.rel = 'stylesheet'; lk.href = 'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&display=swap'; document.head.appendChild(lk); } } catch (e) { /* font optional */ }
     var DEFS = '<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="pz3g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b0"/><stop offset=".5" stop-color="#e3b13a"/><stop offset="1" stop-color="#9a6d12"/></linearGradient><linearGradient id="pz3gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient><linearGradient id="pz3gn0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9dff4a"/><stop offset="1" stop-color="#16a21c"/></linearGradient><linearGradient id="pz3gn1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5de02e"/><stop offset="1" stop-color="#0f8a1a"/></linearGradient></defs></svg>';
@@ -1175,6 +1230,49 @@ header{display:flex;align-items:center;justify-content:space-between;gap:14px;fl
     pz.pick((initial && initial !== 'admin') ? initial : 'admin', true);
     pz.loadStatus();
   };
+  var loginV1 = function (initial) {
+    var app = $('app'); if (!app) return;
+    var logo = typeof NSF_ID_LOGO !== 'undefined' ? NSF_ID_LOGO : '';
+    var fl = ''; for (var i = 0; i < 12; i++) fl += '<span class="pz-fl" style="--x:' + (4 + i * 8.2) + '%;--s:' + (24 + (i * 7) % 26) + 'px;--d:' + (13 + (i * 3) % 9) + 's;--w:-' + (i * 1.7) + 's">' + LEAF + '</span>';
+    app.innerHTML = '<div class="pz-login pz1" id="pzLogin"><div class="pz-bg">' + fl + '</div>' +
+      '<div class="pz-card" id="pzCard" data-panel="admin">' +
+      '<div class="pz-crest"><div class="pz-leaf">' + LEAF + '</div><div class="pz-logo"><div>' + (logo ? '<img src="' + logo + '" alt="Nisha Seva Foundation">' : '<span style="font-size:40px">🌿</span>') + '</div></div><div class="pz-leaf r">' + LEAF + '</div></div>' +
+      '<div class="pz-org">NISHA SEVA FOUNDATION</div>' +
+      '<h1 class="pz-title" id="pzTitle">NSF MASTER ADMIN PANEL</h1><div class="pz-sub" id="pzSub"></div>' +
+      '<button type="button" class="pz-back" onclick="pz.pick(\'admin\')">← NSF Master Admin Panel</button>' +
+      '<form id="pzForm" autocomplete="on" onsubmit="return pz.submit(event)">' +
+      '<label for="user">Username</label><input id="user" autocomplete="username" placeholder="Enter username" required>' +
+      '<label for="pass">Password</label><div class="pz-pw"><input id="pass" type="password" autocomplete="current-password" placeholder="Enter password" required><button type="button" class="pz-eye" onclick="pz.eye()" aria-label="Show password">👁</button></div>' +
+      '<button class="pz-go" id="pzGo" type="submit"><span>🔐 Login Securely</span></button><div id="msg"></div></form>' +
+      '<div class="pz-sep"><span>अन्य पैनल · Other Panels</span></div>' +
+      '<div class="pz-dd" id="pzDd"><button type="button" class="pz-dd-t" onclick="pz.toggleDd()"><span>🧭 <b id="pzDdLbl">दूसरा पैनल चुनें · Select a panel</b></span><i>▾</i></button><div class="pz-dd-m">' +
+      PANELS.map(function (p) { return '<button type="button" class="pz-dd-i" data-k="' + p.key + '" style="--c:' + p.c + '" onclick="pz.pick(\'' + p.key + '\')"><i>' + p.ic + '</i><b>' + E(p.en) + '</b><small>' + E(p.hi) + '</small><em>सक्रिय</em></button>'; }).join('') +
+      '</div></div><div class="pz-foot">सेवा · शिक्षा · पर्यावरण · सशक्तिकरण</div></div></div>';
+    pz.pick((initial && initial !== 'admin') ? initial : 'admin', true);
+    pz.loadStatus();
+  };
+  /* Phones: the original plain white login (leaf + NGO name + role buttons), now with all 5 panels */
+  var loginV0 = function (initial) {
+    var app = $('app'); if (!app) return;
+    var all = [{ key: 'admin', ic: '🛡️', en: 'Admin' }, { key: 'secretary', ic: '📋', en: 'Secretary' }, { key: 'coordinator', ic: '🎓', en: 'Coordinator' }, { key: 'education', ic: '📚', en: 'Education' }, { key: 'treasurer', ic: '💼', en: 'Treasurer' }];
+    app.innerHTML = '<div class="pz-login pz0" id="pzLogin"><div class="pz0-card" id="pzCard" data-panel="admin">' +
+      '<div class="pz0-head"><div class="pz0-leaf">🌿</div><h2>Nisha Seva Foundation</h2><p>Service · Education · Environment · Empowerment</p></div>' +
+      '<div class="pz0-grid">' + all.map(function (p) { return '<button type="button" class="pz0-t' + (p.key === 'admin' ? ' sel' : '') + '" data-k="' + p.key + '" onclick="pz.pick(\'' + p.key + '\')"><span>' + p.ic + '</span><b>' + p.en + ' Login</b></button>'; }).join('') + '</div>' +
+      '<h3 id="pzTitle">Admin Panel Login</h3><div id="pzSub" class="pz0-sub"></div>' +
+      '<form id="pzForm" autocomplete="on" onsubmit="return pz.submit(event)">' +
+      '<label for="user"><b>Username</b></label><input id="user" autocomplete="username" placeholder="Enter username" required>' +
+      '<label for="pass"><b>Password</b></label><div class="pz0-pw"><input id="pass" type="password" autocomplete="current-password" placeholder="Enter password" required><button type="button" class="pz0-eye" onclick="pz.eye()" aria-label="Show password">👁</button></div>' +
+      '<button class="pz0-go" id="pzGo" type="submit"><span>🔐 Login Securely</span></button><div id="msg"></div></form></div></div>';
+    pz.pick((initial && initial !== 'admin') ? initial : 'admin', true);
+    pz.loadStatus();
+  };
+  /* Laptop / desktop / tablet: new glass portal (v3). Phones: the original plain white login (v0). */
+  var phoneMQ = window.matchMedia ? window.matchMedia('(max-width: 767px)') : null;
+  window.login = function (initial) { return (phoneMQ && phoneMQ.matches ? loginV0 : loginV3)(initial); };
+  try {
+    var relogin = function () { var l = document.getElementById('pzLogin'); if (l && !token) { var keep = pz.role; window.login(keep); } };
+    if (phoneMQ) { if (phoneMQ.addEventListener) phoneMQ.addEventListener('change', relogin); else if (phoneMQ.addListener) phoneMQ.addListener(relogin); }
+  } catch (e) { /* optional */ }
   pz.forgot = function () {
     var r = pz.role, el = $('pzFgm'); if (!el) return false;
     el.innerHTML = '<div class="pz-note">' + (r === 'admin' ? 'मास्टर एडमिन का पासवर्ड Hostinger Environment (ADMIN_PASSWORD) में बदला जाता है — वहाँ से बदलकर सर्वर Restart करें।' : 'इस पैनल का नया पासवर्ड मास्टर एडमिन Control Center → Panels → "Login सेट करें" से बना देंगे।') + '</div>'; return false;
@@ -1185,8 +1283,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:14px;fl
     try {
       var r = await api('/api/panel/status'); pz.state = {};
       (r.panels || []).forEach(function (p) { pz.state[p.key] = p.enabled; });
-      document.querySelectorAll('.pz-dd-i').forEach(function (b) {
-        var on = pz.state[b.dataset.k] !== false; b.classList.toggle('off', !on);
+      document.querySelectorAll('.pz-dd-i,.pz0-t').forEach(function (b) {
+        var on = b.dataset.k === 'admin' || pz.state[b.dataset.k] !== false; b.classList.toggle('off', !on);
         var em = b.querySelector('em'); if (em) em.textContent = on ? 'सक्रिय' : '🔒 बंद';
       });
     } catch (e) { /* status is optional */ }
@@ -1199,14 +1297,37 @@ header{display:flex;align-items:center;justify-content:space-between;gap:14px;fl
     pz.role = role;
     var p = PANELS.filter(function (x) { return x.key === role; })[0];
     card.dataset.panel = role;
-    var c = p ? p.c : '#e3b13a';
-    [card, $('pzLogin')].forEach(function (el) { el.style.setProperty('--c', c); });
-    $('pzTitle').textContent = (p ? p.en : 'Admin') + ' Portal';
-    $('pzHead').textContent = 'Welcome to';
-    $('pzSub').textContent = p ? p.hi : '';
-    $('pzGo').firstChild.textContent = 'Secure ' + SHORT(p) + ' Login';
+    var isV3 = $('pzLogin').classList.contains('pz3'), isV1 = $('pzLogin').classList.contains('pz1');
+    var isV0 = $('pzLogin').classList.contains('pz0');
+    if (isV0) {
+      $('pzTitle').textContent = role === 'admin' ? 'Admin Panel Login' : SHORT(p) + ' Login';
+      $('pzSub').textContent = p ? p.hi : 'मुख्य नियंत्रण एवं सिस्टम प्रबंधन';
+      document.querySelectorAll('.pz0-t').forEach(function (b) { b.classList.toggle('sel', b.dataset.k === role); });
+    } else if (isV1) {
+      var c1 = p ? p.c : '#d4af37';
+      card.style.setProperty('--c', c1); card.style.setProperty('--c2', p ? '#ffffff' : '#f5d77a');
+      $('pzLogin').style.setProperty('--c', c1); $('pzLogin').style.setProperty('--c2', p ? '#ffffff' : '#f5d77a');
+      $('pzTitle').textContent = p ? (p.en.toUpperCase() + ' PANEL') : 'NSF MASTER ADMIN PANEL';
+      $('pzSub').textContent = p ? p.hi + ' · अपना यूज़रनेम-पासवर्ड डालें' : 'मुख्य नियंत्रण एवं सिस्टम प्रबंधन';
+      var lbl = $('pzDdLbl'); if (lbl) lbl.textContent = p ? p.ic + ' ' + p.en + ' · ' + p.hi : 'दूसरा पैनल चुनें · Select a panel';
+      var dd1 = $('pzDd'); if (dd1) dd1.classList.remove('open');
+    } else if (isV3) {
+      var c = p ? p.c : '#e3b13a';
+      [card, $('pzLogin')].forEach(function (el) { el.style.setProperty('--c', c); });
+      $('pzTitle').textContent = (p ? p.en : 'Admin') + ' Portal';
+      $('pzHead').textContent = 'Welcome to';
+      $('pzSub').textContent = p ? p.hi : '';
+      $('pzGo').firstChild.textContent = 'Secure ' + SHORT(p) + ' Login';
+    } else {
+      var c2 = p ? p.c : '#d4af37';
+      [card, $('pzLogin')].forEach(function (el) { el.style.setProperty('--c', c2); el.style.setProperty('--c2', p ? '#ffffff' : '#f5d77a'); });
+      $('pzTitle').textContent = p ? p.en + ' Panel' : 'NSF Master Admin Panel';
+      $('pzHead').textContent = p ? p.en + ' Login' : 'Admin Login';
+      $('pzSub').textContent = p ? 'Sign in to ' + p.en + ' Panel · ' + p.hi : 'Sign in to Nisha Seva Foundation Admin Panel';
+      $('pzGo').firstChild.textContent = '🛡 Secure ' + (p ? p.en : 'Admin') + ' Login  →';
+    }
     document.querySelectorAll('.pz-dd-i').forEach(function (b) { b.classList.toggle('sel', b.dataset.k === role); });
-    var u = $('user'); if (u && (silent !== true || role !== 'admin')) u.value = role === 'treasurer' ? 'NISHASEVA' : (role === 'admin' ? (function () { try { return localStorage.getItem('nsf_last_user') || ''; } catch (e) { return ''; } })() : ''); var pw = $('pass'); if (pw) pw.value = '';
+    var u = $('user'); if (u && (silent !== true || role !== 'admin')) u.value = role === 'treasurer' ? 'NISHASEVA' : (role === 'admin' && !isV1 && !isV0 ? (function () { try { return localStorage.getItem('nsf_last_user') || ''; } catch (e) { return ''; } })() : ''); var pw = $('pass'); if (pw) pw.value = '';
     var m2 = $('msg'); if (m2 && !silent) m2.innerHTML = ''; var f = $('pzFgm'); if (f) f.innerHTML = '';
     card.classList.remove('pz-swap'); void card.offsetWidth; card.classList.add('pz-swap');
     if (!silent && u) setTimeout(function () { (u.value ? $('pass') : u).focus(); }, 60);
@@ -1226,7 +1347,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:14px;fl
       btn.classList.add('ok'); btn.firstChild.textContent = '✅ स्वागत है!';
       setTimeout(function () { render(); }, 450);
     } catch (e) {
-      btn.disabled = false; btn.firstChild.textContent = 'Secure ' + SHORT(PANELS.filter(function (x) { return x.key === role; })[0]) + ' Login';
+      btn.disabled = false; btn.firstChild.textContent = $('pzLogin') && ($('pzLogin').classList.contains('pz1') || $('pzLogin').classList.contains('pz0')) ? '🔐 Login Securely' : $('pzLogin') && $('pzLogin').classList.contains('pz3') ? 'Secure ' + SHORT(PANELS.filter(function (x) { return x.key === role; })[0]) + ' Login' : '🛡 Secure ' + ((PANELS.filter(function (x) { return x.key === role; })[0] || { en: 'Admin' }).en) + ' Login  →';
       if (msg) msg.innerHTML = '<div class="err">' + E(e.message) + '</div>';
     }
     return false;
@@ -4544,7 +4665,7 @@ function internshipCard(x){
 }
 const INTERNSHIP_EDIT_PROTECTED = new Set(['id','status','internshipId','approvedAt','issuedAt','rejectedAt','revokedAt','publicProfileId','studentAccount','pendingFormRevision','formRevisionStatus','formRevisionSubmittedAt','formRevisionApprovedAt']);
 function internshipFieldLabel(key){
- const labels={studentName:'Student Name',name:'Student Name',parentName:'Father / Mother Name',email:'Email',mobile:'Mobile Number',phone:'Phone Number',collegeName:'College Name',educationCollege:'College Name',university:'University',className:'Class / Course',yearSemester:'Year / Semester',enrollmentRoll:'Enrollment / Roll Number',duration:'Internship Duration',applicationDate:'Application Date',preferredPlace:'Preferred Area',availability:'Availability',interests:'Areas of Interest',address:'Address',city:'City',state:'State',pincode:'PIN Code',gender:'Gender',dateOfBirth:'Date of Birth',studentNote:'Student Note',recommendation:'Recommendation',coordinatorName:'Coordinator Name',submittedAt:'Submitted At',referenceNo:'Reference Number',applicationReference:'Application Reference'};
+ const labels={studentName:'Student Name',name:'Student Name',parentName:'Father / Mother Name',email:'Email',mobile:'Mobile Number',phone:'Phone Number',collegeName:'College Name',educationCollege:'College Name',university:'University',className:'Class / Course',yearSemester:'Year / Semester',enrollmentRoll:'Enrollment / Roll Number',duration:'Internship Duration',applicationDate:'Application Date',preferredPlace:'Preferred Area',availability:'Availability',interests:'Areas of Interest',address:'Address',city:'City',state:'State',pincode:'PIN Code',gender:'Gender',dateOfBirth:'Date of Birth',studentNote:'Student Note',recommendation:'Recommendation',coordinatorName:'Coordinator Name',submittedAt:'Submitted At',dob:'Date of Birth',studentId:'Student ID',programName:'Program',program:'Program',otherInterest:'Other Interest',referenceNo:'Reference Number',applicationReference:'Application Reference'};
  return labels[key]||key.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase());
 }
 function editInternshipApplication(id){
