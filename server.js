@@ -213,12 +213,29 @@ app.use(
 
 app.use((req, res, next) => (global.nsfErrorMW ? global.nsfErrorMW(req, res, next) : next()));
 
+/* Public website data (programs, events, gallery, documents, donors, stats, ...) is served from a short memory cache,
+   so the homepage never waits on the database. Any successful write clears it at once. */
+const nsfPubCache = new Map();
+const NSF_PUB_RE = /^\/api\/(public-impact-stats|programs|events|gallery|documents|donors|public\/(members|transparency|donor-wall|impact|site-settings|schemes|fundraisers))(\?|$)/;
+app.use('/api', (req, res, next) => {
+  if (req.method !== 'GET' || req.headers.authorization || !NSF_PUB_RE.test(req.originalUrl)) return next();
+  const key = req.originalUrl, hit = nsfPubCache.get(key);
+  res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=120');
+  if (hit && Date.now() - hit.at < 30000) { res.set('X-Cache', 'HIT'); return res.status(200).type('application/json').send(hit.body); }
+  const origJson = res.json.bind(res);
+  res.json = (b) => {
+    try { if (res.statusCode === 200) { nsfPubCache.set(key, { at: Date.now(), body: JSON.stringify(b) }); if (nsfPubCache.size > 200) nsfPubCache.delete(nsfPubCache.keys().next().value); } } catch (_) {}
+    return origJson(b);
+  };
+  next();
+});
+
 /* Any successful write (POST/PUT/PATCH/DELETE) on /api invalidates the admin list cache,
    so a record that was just saved never reappears with old data on the next admin refresh. */
 app.use('/api', (req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
     res.on('finish', () => {
-      if (res.statusCode < 400) { try { nsfClearAdminListCache(); } catch (_) {} try { if (global.nsfSummaryBust) global.nsfSummaryBust(); } catch (_) {} try { nsfVolPhotoCache.clear(); } catch (_) {} }
+      if (res.statusCode < 400) { try { nsfClearAdminListCache(); } catch (_) {} try { if (global.nsfSummaryBust) global.nsfSummaryBust(); } catch (_) {} try { nsfVolPhotoCache.clear(); } catch (_) {} try { nsfPubCache.clear(); } catch (_) {} }
     });
   }
   next();
@@ -5762,6 +5779,15 @@ const server = app.listen(PORT, () => {
   console.log('Student internship API: /api/internships');
   console.log('======================================');
 });
+
+/* Hostinger (LiteSpeed) stops a Node app that has seen no request for 300 seconds ("lsnode: no request in 300 seconds, exit").
+   A small request to our own public address every 4 minutes counts as traffic and keeps the app (and its DB connection) warm. */
+if (!process.env.NSF_NO_KEEPALIVE) {
+  const keepUrl = (process.env.KEEPALIVE_URL || (PUBLIC_BASE_URL.replace(/\/$/, '') + '/api/health'));
+  const ping = () => { try { fetch(keepUrl, { headers: { 'user-agent': 'nsf-keepalive' }, signal: AbortSignal.timeout(20000) }).catch(() => {}); } catch (_) {} };
+  setTimeout(ping, 60000).unref();
+  setInterval(ping, 4 * 60 * 1000).unref();
+}
 
 // Database schema initialization continues in the background. Routes that
 // depend on a schema already await their corresponding *Ready promise.
