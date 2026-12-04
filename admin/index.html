@@ -2137,7 +2137,7 @@ async function renderSecretaryPanel(){
       ${secretaryFeatures.map(f=>`<button class="easy-action nsf-secretary-card" onclick="secretaryOpenFeature('${f[0]}')"><span class="ea-icon">${f[3]}</span><span><b>${f[1]}</b></span></button>`).join("")}
     </div>`;
 }
-const SAC_KEYS={member_id_cards:{t:'id_card'},membership_certificates:{t:'certificate'},appointment_letters:{t:'appointment'},membership_receipts:{t:'receipt'},template_management:{tab:'themes'},sac_module:{},letters_generator:{free:'letter'},internship_certificates:{free:'internship'}};
+const SAC_KEYS={member_id_cards:{t:'id_card'},membership_certificates:{t:'certificate'},appointment_letters:{t:'appointment'},membership_receipts:{t:'receipt'},template_management:{tab:'themes'},sac_module:{},letters_generator:{free:'letter'},official_letter:{free:'letter'},internship_certificates:{free:'internship'}};
 let sacLoading=null;
 function sacLoadScript(){
   if(window.NSF_SAC)return Promise.resolve();
