@@ -1332,15 +1332,46 @@ header{display:flex;align-items:center;justify-content:space-between;gap:14px;fl
     card.classList.remove('pz-swap'); void card.offsetWidth; card.classList.add('pz-swap');
     if (!silent && u) setTimeout(function () { (u.value ? $('pass') : u).focus(); }, 60);
   };
+  pz.show2fa = function (challenge, u) {
+    var f = $('pzForm'); if (!f) return;
+    f.style.display = 'none';
+    var old = $('pz2fa'); if (old) old.remove();
+    var d = document.createElement('div'); d.id = 'pz2fa'; d.className = 'pz2fa';
+    d.innerHTML = '<h3>🔐 2-Step Verification</h3><p>अपने Authenticator app (Google / Microsoft Authenticator) में दिख रहा 6 अंकों का कोड डालें। फ़ोन पास न हो तो Backup Code डालें।</p>' +
+      '<input id="pz2code" inputmode="numeric" autocomplete="one-time-code" maxlength="14" placeholder="000000" aria-label="2-step code">' +
+      '<button type="button" class="pz2go" id="pz2go">✅ Verify &amp; Login</button><div id="pz2msg"></div><a id="pz2back">← वापस (दोबारा username-password)</a>';
+    f.parentNode.insertBefore(d, f.nextSibling);
+    var inp = $('pz2code'), go = $('pz2go');
+    var back = function () { d.remove(); f.style.display = ''; var p = $('pass'); if (p) { p.value = ''; p.focus(); } };
+    $('pz2back').onclick = back;
+    var run = async function () {
+      var code = inp.value.trim(); if (!code) return;
+      go.disabled = true; go.textContent = '⏳ जाँच हो रही है…'; $('pz2msg').innerHTML = '';
+      try {
+        var data = await api('/api/admin/login/2fa', { method: 'POST', body: jb({ challenge: challenge, code: code }) });
+        token = data.token; currentRole = data.role || 'admin'; current = nsfHomeTab(currentRole);
+        localStorage.setItem('nisha_token', token); localStorage.setItem('nisha_role', currentRole);
+        try { if ($('pzRm') && $('pzRm').checked) localStorage.setItem('nsf_last_user', u); else localStorage.removeItem('nsf_last_user'); } catch (e) { /* ignore */ }
+        go.textContent = '✅ स्वागत है!'; setTimeout(function () { render(); }, 350);
+      } catch (e) {
+        go.disabled = false; go.innerHTML = '✅ Verify &amp; Login';
+        $('pz2msg').innerHTML = '<div class="err">' + E(e.message) + '</div>'; inp.value = ''; inp.focus();
+      }
+    };
+    go.onclick = run; inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); run(); } });
+    setTimeout(function () { inp.focus(); }, 60);
+  };
   pz.submit = async function (ev) {
     if (ev) ev.preventDefault();
     var role = pz.role, btn = $('pzGo'), msg = $('msg');
     var u = $('user').value, pw = $('pass').value; if (!u || !pw) return false;
+    var lbl0 = btn.firstChild.textContent;
     btn.disabled = true; btn.firstChild.textContent = '⏳ जाँच हो रही है…'; if (msg) msg.innerHTML = '';
     try {
       var data = role === 'admin'
         ? await api('/api/admin/login', { method: 'POST', body: jb({ username: u, password: pw }) })
         : await api('/api/panel/login', { method: 'POST', body: jb({ panel: role, username: u, password: pw }) });
+      if (data && data.need2fa) { btn.disabled = false; btn.firstChild.textContent = lbl0; pz.show2fa(data.challenge, u); return false; }
       token = data.token; currentRole = data.role || role; current = nsfHomeTab(currentRole);
       localStorage.setItem('nisha_token', token); localStorage.setItem('nisha_role', currentRole);
       try { if (role === 'admin') { if ($('pzRm') && $('pzRm').checked) localStorage.setItem('nsf_last_user', u); else localStorage.removeItem('nsf_last_user'); } } catch (e) { /* ignore */ }
@@ -6996,3 +7027,171 @@ window.nsfRegisterSettingsSection({
 });
 })();
 </script>
+<style id="nsf-sec-css">
+.nsf-sec{display:grid;gap:18px}
+.nsf-sec h4{margin:0 0 6px;font-size:1.02rem}
+.nsf-sec .box{border:1px solid rgba(128,140,160,.4);border-radius:14px;padding:14px 16px}
+.nsf-sec .pill{display:inline-block;padding:3px 11px;border-radius:99px;font-weight:800;font-size:.82rem}
+.nsf-sec .pill.on{background:rgba(46,158,91,.18);color:#2e9e5b;border:1px solid rgba(46,158,91,.6)}
+.nsf-sec .pill.off{background:rgba(224,161,0,.16);color:#c98a00;border:1px solid rgba(224,161,0,.6)}
+.nsf-sec .acts{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 4px;align-items:center}
+.nsf-sec button{min-height:42px;padding:9px 16px;border-radius:10px;cursor:pointer;font-weight:800}
+.nsf-sec button.gold{background:#f5b52e;border:0;color:#1a1405}
+.nsf-sec button.red{background:#d9534f;border:0;color:#fff}
+.nsf-sec .small{opacity:.8;font-size:.88rem;line-height:1.5}
+.nsf-sec .key{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.1rem;letter-spacing:.12em;word-break:break-all;padding:10px 12px;border-radius:10px;background:rgba(128,140,160,.16);margin:8px 0;user-select:all}
+.nsf-sec .qr{background:#fff;display:inline-block;padding:10px;border-radius:12px;margin:8px 0}
+.nsf-sec .codes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}
+.nsf-sec .codes code{padding:8px;border-radius:8px;background:rgba(128,140,160,.18);text-align:center;font-weight:800;letter-spacing:.06em}
+.nsf-sec input[type=text],.nsf-sec input[type=password]{padding:11px 12px;border-radius:10px;border:1px solid rgba(128,140,160,.6);background:rgba(255,255,255,.06);color:inherit;min-width:0;width:min(100%,240px);font-size:1rem}
+.nsf-sec .bk{display:grid;gap:8px;margin-top:10px}
+.nsf-sec .bk div.r{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:10px;border:1px solid rgba(128,140,160,.35)}
+.nsf-sec .bk .m{min-width:0;flex:1 1 220px}
+.nsf-sec .bk .m b{display:block}
+.nsf-sec .bk .a{display:flex;gap:8px;flex-wrap:wrap}
+.nsf-sec .bk .a button{min-height:38px;padding:6px 12px}
+.nsf-sec .msg{min-height:22px;margin-top:8px;font-size:.92rem}.nsf-sec .msg.ok{color:#2e9e5b}.nsf-sec .msg.err{color:#d9534f}
+.nsf-sec .warn{padding:10px 12px;border-radius:10px;background:rgba(224,161,0,.14);border:1px solid rgba(224,161,0,.5);margin:10px 0;font-size:.9rem}
+.nsf-sec-dlg{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+.nsf-sec-dlg>div{max-width:460px;width:100%;max-height:90vh;overflow:auto;background:#fff;color:#14273a;border-radius:14px;padding:20px}
+.nsf-sec-dlg h3{margin:0 0 8px;color:#14273a}
+.nsf-sec-dlg label{display:block;margin:12px 0 4px;font-weight:700;font-size:.92rem}
+.nsf-sec-dlg input{display:block;width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #bccbda;background:#fff;color:#14273a;font-size:1rem}
+.nsf-sec-dlg .row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.nsf-sec-dlg .row button{min-height:42px;padding:9px 16px;border-radius:10px;font-weight:800;cursor:pointer;border:1px solid #bccbda;background:#eef3f8;color:#14273a}
+.nsf-sec-dlg .row button.red{background:#d9534f;border:0;color:#fff}
+.nsf-sec-dlg .err{color:#c0392b;margin-top:10px;font-size:.9rem}
+/* login: 2-step code screen (works on every login version) */
+.pz2fa{margin-top:14px;padding:4px 0;color:inherit;text-align:center}
+.pz2fa h3{margin:0 0 6px;font-size:1.15rem;color:inherit}
+.pz2fa p{margin:0 0 12px;font-size:.88rem;line-height:1.5;opacity:.85}
+.pz2fa input{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1.5px solid #c9a227;background:#fff;color:#111;font-size:24px;letter-spacing:.28em;text-align:center}
+.pz2fa .pz2go{width:100%;margin-top:12px;min-height:50px;border:0;border-radius:12px;font-size:16px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,#f9dd7a,#d4a017);color:#1a1405}
+.pz2fa .pz2go:disabled{opacity:.7}
+.pz2fa a{display:inline-block;margin-top:12px;color:inherit;opacity:.85;text-decoration:underline;cursor:pointer}
+.pz2fa .err{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(220,38,38,.16);border:1px solid rgba(220,38,38,.5);color:inherit;font-size:.9rem}
+</style>
+<script id="nsf-sec-js">
+(function(){
+function E(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
+function fmtDate(d){try{return new Date(d).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return String(d)}}
+function fmtSize(b){b=Number(b)||0;return b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB'}
+function saveBlob(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000)}
+async function download(path,method,fallbackName){
+  var r=await fetch(API+path,{method:method||'GET',headers:{Authorization:'Bearer '+token}});
+  if(!r.ok){var j={};try{j=await r.json()}catch(e){}throw new Error(j.error||('HTTP '+r.status))}
+  var cd=r.headers.get('Content-Disposition')||'',m=/filename="([^"]+)"/.exec(cd);
+  saveBlob(await r.blob(),m?m[1]:fallbackName);
+}
+function dialog(html,onReady){
+  var m=document.createElement('div');m.className='nsf-sec-dlg';m.innerHTML='<div role="dialog" aria-modal="true">'+html+'</div>';
+  document.body.appendChild(m);m.close=function(){m.remove()};
+  m.addEventListener('click',function(e){if(e.target===m&&!m.hasAttribute('data-lock'))m.remove()});
+  onReady&&onReady(m);return m;
+}
+var st={tfa:null,bk:null,setup:null,codes:null};
+async function load(){
+  var a=await api('/api/security/2fa/status'),b=await api('/api/security/backups');
+  st.tfa=a;st.bk=b;
+}
+function tfaHtml(){
+  var t=st.tfa,h='<div class="box"><h4>🔐 2-Step Verification (OTP) <span class="pill '+(t.enabled?'on':'off')+'">'+(t.enabled?'चालू':'बंद')+'</span></h4>';
+  h+='<div class="small">चालू करने पर Master Admin login में पासवर्ड के बाद Authenticator app का 6 अंकों का कोड भी माँगा जाएगा। पासवर्ड किसी को पता भी चल जाए तो बिना आपके फ़ोन के admin में कोई नहीं घुस पाएगा। (Secretary / Coordinator आदि पैनल पर यह लागू नहीं होता।)</div>';
+  if(st.codes){
+    h+='<div class="warn"><b>⚠ ये Backup Codes अभी सुरक्षित जगह लिख/सेव कर लें — दोबारा नहीं दिखेंगे।</b><br>फ़ोन खो जाए तो हर कोड सिर्फ़ एक बार login में काम आता है।</div><div class="codes">'+st.codes.map(function(c){return '<code>'+E(c)+'</code>'}).join('')+'</div><div class="acts"><button type="button" data-a="copycodes">📋 Copy</button><button type="button" data-a="dlcodes">⬇ Text file में सेव करें</button><button type="button" class="gold" data-a="codesdone">✅ मैंने सुरक्षित रख लिए</button></div>';
+  }else if(t.enabled){
+    h+='<div class="small" style="margin-top:8px">बचे हुए Backup Codes: <b>'+Number(t.backupLeft)+'</b>'+(t.backupLeft<3?' — कम बचे हैं, नए बना लें।':'')+'</div><div class="acts"><button type="button" data-a="newcodes">🔄 नए Backup Codes बनाएँ</button><button type="button" class="red" data-a="disable">⛔ 2-Step बंद करें</button></div>';
+  }else if(st.setup){
+    h+='<ol class="small" style="padding-left:20px;line-height:1.7"><li>फ़ोन में <b>Google Authenticator</b> या <b>Microsoft Authenticator</b> app खोलें → <b>+</b> → "QR स्कैन करें" (या "Setup key डालें")।</li><li>नीचे का QR स्कैन करें। QR न चले तो यह key हाथ से डालें (Time based):</li></ol><div id="nsfSecQr" class="qr"></div><div class="key">'+E(st.setup.secret.replace(/(.{4})/g,'$1 ').trim())+'</div><label class="small" style="display:block;margin-top:8px"><b>3.</b> app में दिख रहा 6 अंकों का कोड डालें:</label><div class="acts"><input type="text" id="nsfSecCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000"><button type="button" class="gold" data-a="enable">✅ चालू करें</button><button type="button" data-a="cancelsetup">रद्द करें</button></div>';
+  }else{
+    h+='<div class="acts"><button type="button" class="gold" data-a="setup">🔐 सेटअप शुरू करें</button></div>';
+  }
+  if(t.bypass)h+='<div class="warn">⚠ Hostinger में <code>ADMIN_2FA_DISABLE=1</code> लगा है — अभी 2-Step login में <b>बंद (bypass)</b> है। काम होने पर इसे हटाकर server restart करें।</div>';
+  h+='<div class="small" style="margin-top:10px">🆘 <b>फ़ोन खो गया और backup code भी नहीं?</b> Hostinger → Environment में <code>ADMIN_2FA_DISABLE=1</code> जोड़कर server restart करें, login करें, फिर 2-Step दोबारा सेट करें और वह Environment हटा दें।</div></div>';
+  return h;
+}
+function bkHtml(){
+  var b=st.bk,h='<div class="box"><h4>💾 Database Backup &amp; Restore</h4>';
+  h+='<div class="small">साइट का सारा डेटा (forms, donations, students, settings…) का पूरा backup। <b>Auto backup:</b> '+(b.auto?'<span class="pill on">चालू</span> — हर '+b.everyHours+' घंटे में, पिछले '+b.keep.auto+' रखे जाते हैं':'<span class="pill off">बंद</span>')+'.</div>';
+  h+='<div class="warn">💡 Backup database के अंदर ही रहता है, इसलिए <b>हर हफ़्ते एक बार "⬇ Backup डाउनलोड करें" दबाकर फ़ाइल अपने फ़ोन/कंप्यूटर/Google Drive में भी रखें</b> — यही असली सुरक्षा है। (फ़ाइल में passwords, 2-Step secret या logs नहीं जाते।)</div>';
+  h+='<div class="acts"><button type="button" class="gold" data-a="bknow">💾 अभी Backup लें</button><button type="button" data-a="bkdl">⬇ Backup डाउनलोड करें</button><label style="display:inline-flex;gap:6px;align-items:center;font-weight:700"><input type="checkbox" data-a="auto"'+(b.auto?' checked':'')+' style="width:20px;height:20px"> Auto backup</label><button type="button" data-a="upload">⬆ फ़ाइल से Restore…</button><input type="file" id="nsfSecFile" accept=".gz,.json,application/gzip,application/json" style="display:none"></div><div class="msg" role="status"></div>';
+  if(!b.backups.length)h+='<div class="small">अभी कोई backup नहीं है।</div>';
+  else h+='<div class="bk">'+b.backups.map(function(x){
+    var kind=({auto:'🤖 Auto',manual:'🧑 Manual','pre-restore':'🛟 Restore से पहले का'})[x.kind]||x.kind;
+    return '<div class="r"><div class="m"><b>'+E(fmtDate(x.created_at))+' · '+kind+'</b><span class="small">'+x.tables+' tables · '+x.row_count+' records · '+fmtSize(x.bytes)+(x.note&&x.kind!=='auto'?' · '+E(x.note):'')+'</span></div><div class="a">'+(x.stored?'<button type="button" data-a="dl" data-id="'+x.id+'">⬇</button><button type="button" data-a="restore" data-id="'+x.id+'">♻ Restore</button>':'')+'<button type="button" data-a="del" data-id="'+x.id+'">🗑</button></div></div>';
+  }).join('')+'</div>';
+  return h+'</div>';
+}
+function draw(box){
+  box.innerHTML='<div class="nsf-sec">'+tfaHtml()+bkHtml()+'<div class="small">🕒 कौन-सा बदलाव किसने, कब और किस IP से किया — यह रिकॉर्ड <b>Control Center → Activity Log</b> में रहता है। Backup, Restore और 2-Step की हर घटना भी वहीं दर्ज होती है।</div></div>';
+  var q=box.querySelector('#nsfSecQr');
+  if(q&&st.setup&&window.QRCode){try{new QRCode(q,{text:st.setup.otpauth,width:176,height:176,correctLevel:QRCode.CorrectLevel.M})}catch(e){q.textContent=''}}
+  else if(q){q.style.display='none'}
+}
+function msg(box,t,c){var m=box.querySelector('.msg');if(m){m.className='msg '+(c||'');m.textContent=t}}
+async function reload(box){await load();draw(box)}
+function askCreds(opts){
+  return new Promise(function(res){
+    var needCode=opts.code!==false,m=dialog('<h3>'+E(opts.title)+'</h3><div class="small" style="font-size:.9rem;line-height:1.5">'+opts.text+'</div>'+
+      '<label>Admin password</label><input type="password" id="dPw" autocomplete="current-password">'+
+      (needCode?'<label>2-Step कोड (या Backup Code)</label><input type="text" id="dCode" autocomplete="one-time-code" inputmode="numeric" maxlength="14">':'')+
+      (opts.typed?'<label>पुष्टि के लिए <b>RESTORE</b> टाइप करें</label><input type="text" id="dTyped" autocomplete="off">':'')+
+      '<div class="err" id="dErr" style="display:none"></div><div class="row"><button type="button" data-n>रद्द करें</button><button type="button" class="red" data-y>'+E(opts.ok)+'</button></div>');
+    m.setAttribute('data-lock','1');
+    m.querySelector('[data-n]').onclick=function(){m.close();res(null)};
+    m.querySelector('[data-y]').onclick=async function(){
+      var v={password:m.querySelector('#dPw').value,code:needCode?m.querySelector('#dCode').value.trim():'',confirm:opts.typed?m.querySelector('#dTyped').value.trim():''};
+      var er=m.querySelector('#dErr');
+      if(!v.password){er.textContent='Password डालें।';er.style.display='block';return}
+      if(needCode&&opts.codeRequired&&!v.code){er.textContent='2-Step कोड डालें।';er.style.display='block';return}
+      if(opts.typed&&v.confirm!=='RESTORE'){er.textContent='RESTORE टाइप करना ज़रूरी है।';er.style.display='block';return}
+      var btn=m.querySelector('[data-y]');btn.disabled=true;btn.textContent='⏳ …';
+      try{await opts.run(v);m.close();res(true)}catch(e){btn.disabled=false;btn.textContent=opts.ok;er.textContent=e.message;er.style.display='block'}
+    };
+  });
+}
+async function onClick(box,ev){
+  var b=ev.target.closest('[data-a]');if(!b||b.tagName==='INPUT')return;var a=b.getAttribute('data-a'),id=b.getAttribute('data-id');
+  try{
+    if(a==='setup'){st.setup=await api('/api/security/2fa/setup',{method:'POST',body:'{}'});draw(box);return}
+    if(a==='cancelsetup'){st.setup=null;draw(box);return}
+    if(a==='enable'){var c=(box.querySelector('#nsfSecCode')||{}).value||'';var r=await api('/api/security/2fa/enable',{method:'POST',body:JSON.stringify({code:c})});st.codes=r.backupCodes;st.setup=null;await reload(box);return}
+    if(a==='copycodes'){var t=st.codes.join('\n');try{await navigator.clipboard.writeText(t);b.textContent='✅ Copy हो गए'}catch(e){b.textContent='Copy नहीं हुआ — हाथ से लिख लें'}return}
+    if(a==='dlcodes'){saveBlob(new Blob(['Nisha Seva Foundation - Admin 2-Step Backup Codes\n(हर code सिर्फ़ एक बार काम करता है। सुरक्षित रखें।)\n\n'+st.codes.join('\n')+'\n'],{type:'text/plain'}),'nsf-admin-backup-codes.txt');return}
+    if(a==='codesdone'){st.codes=null;draw(box);return}
+    if(a==='newcodes'){var ok=await askCreds({title:'🔄 नए Backup Codes',text:'पुराने सभी Backup Codes बेकार हो जाएँगे।',ok:'नए बनाएँ',codeRequired:true,run:async function(v){var r=await api('/api/security/2fa/new-backup-codes',{method:'POST',body:JSON.stringify({password:v.password,code:v.code})});st.codes=r.backupCodes}});if(ok)await reload(box);return}
+    if(a==='disable'){var ok2=await askCreds({title:'⛔ 2-Step बंद करें',text:'बंद करने के बाद login सिर्फ़ username-password से होगा।',ok:'बंद करें',codeRequired:true,run:function(v){return api('/api/security/2fa/disable',{method:'POST',body:JSON.stringify({password:v.password,code:v.code})})}});if(ok2)await reload(box);return}
+    if(a==='bknow'){b.disabled=true;msg(box,'Backup बन रहा है…');var r2=await api('/api/security/backups',{method:'POST',body:'{}'});await reload(box);msg(box,'✅ Backup बन गया — '+r2.tables+' tables, '+r2.rows+' records, '+fmtSize(r2.bytes)+(r2.stored?'':' (बड़ा होने से database में नहीं रखा; डाउनलोड करें)'),'ok');return}
+    if(a==='bkdl'){b.disabled=true;msg(box,'Backup बनाकर डाउनलोड हो रहा है…');await download('/api/security/backups/download-now','POST','nsf-backup.json.gz');b.disabled=false;await reload(box);msg(box,'✅ फ़ाइल डाउनलोड हो गई। इसे सुरक्षित जगह रखें।','ok');return}
+    if(a==='dl'){await download('/api/security/backups/'+id+'/download','GET','nsf-backup.json.gz');return}
+    if(a==='del'){if(!window.confirm('यह backup हमेशा के लिए हटाएँ?'))return;await api('/api/security/backups/'+id,{method:'DELETE'});await reload(box);return}
+    if(a==='restore'){
+      var done=await askCreds({title:'♻ Backup से Restore',text:'<b style="color:#c0392b">चेतावनी:</b> साइट का <b>अभी का सारा डेटा हट जाएगा</b> और इस backup वाला डेटा आ जाएगा। इस backup के बाद जो भी नए form/donation/बदलाव आए हैं वे चले जाएँगे। Restore से ठीक पहले का एक सुरक्षा-backup अपने-आप बनेगा।',ok:'♻ Restore करें',typed:true,codeRequired:!!st.tfa.enabled,code:!!st.tfa.enabled,run:async function(v){var r=await api('/api/security/backups/'+id+'/restore',{method:'POST',body:JSON.stringify(v)});st.lastRestore=r}});
+      if(done){await reload(box);msg(box,'✅ Restore हो गया — '+st.lastRestore.tables+' tables, '+st.lastRestore.rows+' records। पेज reload करें।','ok');setTimeout(function(){location.reload()},2500)}
+      return;
+    }
+    if(a==='upload'){var f=box.querySelector('#nsfSecFile');f.value='';f.onchange=async function(){
+      var file=f.files&&f.files[0];if(!file)return;
+      var done2=await askCreds({title:'⬆ फ़ाइल से Restore: '+file.name,text:'<b style="color:#c0392b">चेतावनी:</b> साइट का अभी का सारा डेटा हट जाएगा और इस फ़ाइल वाला डेटा आ जाएगा। केवल NSF की अपनी backup फ़ाइल (.json.gz) चुनें। पहले एक सुरक्षा-backup अपने-आप बनेगा।',ok:'♻ Restore करें',typed:true,codeRequired:!!st.tfa.enabled,code:!!st.tfa.enabled,run:async function(v){
+        var rr=await fetch(API+'/api/security/restore-file',{method:'POST',headers:{'Content-Type':'application/octet-stream',Authorization:'Bearer '+token,'x-restore-password':encodeURIComponent(v.password),'x-restore-confirm':v.confirm,'x-restore-code':v.code},body:file});
+        var j={};try{j=await rr.json()}catch(e){}if(!rr.ok)throw new Error(j.error||('HTTP '+rr.status));st.lastRestore=j}});
+      if(done2){await reload(box);msg(box,'✅ Restore हो गया। पेज reload हो रहा है…','ok');setTimeout(function(){location.reload()},2000)}
+    };f.click();return}
+  }catch(e){b.disabled=false;msg(box,'❌ '+e.message,'err');if(a==='enable'){var cb=box.querySelector('#nsfSecCode');if(cb){var w=document.createElement('div');w.className='msg err';w.textContent='❌ '+e.message;cb.parentNode.insertAdjacentElement('afterend',w)}}}
+}
+if(typeof window.nsfRegisterSettingsSection==='function')window.nsfRegisterSettingsSection({
+  id:'security',icon:'🛡',title:'Security & Backup (Master Admin)',
+  render:async function(box){
+    if(typeof currentRole!=='undefined'&&currentRole!=='admin'){var c=box.closest('.nsf-ss-card');if(c)c.style.display='none';return}
+    box.innerHTML='<div class="small">Loading…</div>';
+    try{await load()}catch(e){box.innerHTML='<div class="msg err">Security हिस्सा load नहीं हुआ: '+E(e.message)+'</div>';return}
+    draw(box);
+    box.addEventListener('click',function(ev){onClick(box,ev)});
+    box.addEventListener('change',async function(ev){
+      if(ev.target.matches('input[data-a="auto"]')){try{await api('/api/security/backups/auto',{method:'POST',body:JSON.stringify({on:ev.target.checked})});await reload(box);msg(box,'✅ Auto backup '+(ev.target.checked?'चालू':'बंद'),'ok')}catch(e){msg(box,'❌ '+e.message,'err')}}
+    });
+  }
+});
+})();
+</script>
+
