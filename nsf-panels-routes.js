@@ -387,11 +387,13 @@ module.exports = function registerPanels(o) {
   app.get('/api/edu/summary', requireAdmin, edu, async (req, res) => {
     try {
       await ready; const safe = async (s) => { try { return (await pool.query(s)).rows; } catch (e) { return []; } };
+      // read the small side table (no photos) when it is ready; much faster than scanning internships
+      const T = (global.nsfSidecar && global.nsfSidecar.internship) ? 'nsf_internship_list_cache' : 'internships';
       const [apps, recent, progs, certs] = await Promise.all([
-        safe("SELECT lower(coalesce(data->>'status','pending')) AS status, COUNT(*)::int AS n FROM internships GROUP BY 1"),
-        safe("SELECT id, data->>'studentName' AS name, data->>'collegeName' AS college, lower(coalesce(data->>'status','pending')) AS status, created_at FROM internships ORDER BY created_at DESC LIMIT 6"),
+        safe("SELECT lower(coalesce(data->>'status','pending')) AS status, COUNT(*)::int AS n FROM internships GROUP BY 1".replace('FROM internships','FROM ' + T)),
+        safe("SELECT id, data->>'studentName' AS name, data->>'collegeName' AS college, lower(coalesce(data->>'status','pending')) AS status, created_at FROM " + T + " ORDER BY created_at DESC LIMIT 6"),
         safe('SELECT status, COUNT(*)::int AS n, COALESCE(SUM(seats),0)::int AS seats, COALESCE(SUM(enrolled),0)::int AS enrolled FROM nsf_edu_programs GROUP BY status'),
-        safe("SELECT COUNT(*)::int AS n FROM internships WHERE lower(coalesce(data->>'status',''))='issued'")
+        safe("SELECT COUNT(*)::int AS n FROM " + T + " WHERE lower(coalesce(data->>'status',''))='issued'")
       ]);
       res.set('Cache-Control', 'no-store').json({ applications: apps, recent, programs: progs, issued: certs[0] ? certs[0].n : 0 });
     } catch (e) { res.status(500).json({ error: 'Could not load the summary.' }); }
