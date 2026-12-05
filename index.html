@@ -3124,6 +3124,11 @@ html body #donate.nfd{padding:clamp(40px,6vw,84px) 0;background:radial-gradient(
 .nfm-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 10px;border-radius:16px;background:#F6FAF6;border:1px solid #dbe8dd}
 .nfm-av{width:68px;height:68px;border-radius:50%;object-fit:cover;border:3px solid #E8B95E;background:#123D32;color:#E8B95E;display:grid;place-items:center;font-weight:900;font-size:1.3rem;overflow:hidden}
 .nfm-card b{color:#123D32;font-size:.95rem;overflow-wrap:anywhere}
+.nfm-grid:has(.nfm-rich){grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.nfm-rich{padding:20px 16px;gap:8px;background:#fff;box-shadow:0 8px 24px rgba(18,61,50,.08)}
+.nfm-rich .nfm-av{width:104px;height:104px;font-size:2rem}
+.nfm-rich b{font-size:1.05rem}
+.nfm-bio{margin:2px 0 0;font-size:.84rem;line-height:1.55;color:#41564c}
 .nfm-card em{font-style:normal;font-size:.76rem;font-weight:800;color:#F8F6F0;background:#1D7659;padding:3px 9px;border-radius:999px}
 .nfm-card small{color:#51655b;font-size:.76rem}
 .nfm-leaders{margin-top:26px}.nfm-leaders:empty{display:none}
@@ -3360,6 +3365,7 @@ html body .nfm-card{padding-top:118px!important}
 html body .nfm-card::before{height:84px}
 html body .nfm-card .nfm-av{top:34px}
 html body .nfm-leaders .nfm-grid{grid-template-columns:repeat(auto-fit,minmax(190px,230px))!important;justify-content:center}
+html body .nfm-grid:has(.nfm-rich),html body .nfm-leaders .nfm-grid:has(.nfm-rich){grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr))!important;justify-content:stretch}
 html body .nfm-card b{line-height:1.25}
 /* Trust section stays hidden until real documents are published */
 html body #transparency:not(.nsf-has-docs){display:none!important}
@@ -3418,6 +3424,7 @@ html body header#site-header .nsf-dd-menu a::after{left:14px!important;right:14p
   if(m.designation){var e=document.createElement('em');e.textContent=m.designation;a.appendChild(e);}
   var s=[m.area,m.since?('Since '+m.since):''].filter(Boolean).join(' • ');
   if(s){var sm=document.createElement('small');sm.textContent=s;a.appendChild(sm);}
+  if(m.bio){a.classList.add('nfm-rich');var p=document.createElement('p');p.className='nfm-bio';p.textContent=m.bio;a.appendChild(p);}
   return a;
  }
  function fill(id,list){var el=document.getElementById(id);if(!el)return;el.textContent='';list.forEach(function(m){el.appendChild(card(m))});}
