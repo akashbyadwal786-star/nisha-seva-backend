@@ -2211,7 +2211,8 @@ app.post('/api/secretary/member-requests', requireAdmin, async (req,res) => {
     const body=req.body||{}, name=String(body.name||'').trim().slice(0,140), phone=String(body.phone||'').replace(/\D/g,'').slice(-10), email=String(body.email||'').trim().toLowerCase().slice(0,180);
     if(!name||!/^\d{10}$/.test(phone)) return res.status(400).json({error:'Member name and a 10-digit mobile number are required.'});
     if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({error:'Email address is invalid.'});
-    const data={name,phone,email,address:String(body.address||'').trim().slice(0,300),reason:String(body.reason||'').trim().slice(0,3000)};
+    const data={name,phone,email,address:String(body.address||'').trim().slice(0,300),reason:String(body.reason||'').trim().slice(0,3000),
+      designation:String(body.designation||'').trim().slice(0,120),area:String(body.area||'').trim().slice(0,120),bio:String(body.bio||'').trim().slice(0,600)};
     const photo=String(body.photo||'');
     if(photo){ if(!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo)||photo.length>600000) return res.status(400).json({error:'Photo must be a JPG, PNG or WebP image (under about 400 KB).'}); data.photo=photo; }
     const result=await pool.query(`INSERT INTO nsf_secretary_records(category,data,status,created_by) VALUES('member_add_request',$1::jsonb,'pending_approval','secretary') RETURNING id,created_at`,[JSON.stringify(data)]);
@@ -2417,9 +2418,8 @@ app.put('/api/internships/:id/attendance', requireAdmin, async (req, res) => {
     await internshipTableReady;
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid internship application ID.' });
-    const result = await pool.query('SELECT id, data, created_at FROM internships WHERE id=$1 LIMIT 1', [id]);
+    const result = await pool.query('SELECT id FROM internships WHERE id=$1 LIMIT 1', [id]);
     if (!result.rows.length) return res.status(404).json({ error: 'Internship application not found' });
-    const current = result.rows[0].data || {};
     const totalDays = Math.min(21, Math.max(1, Number(req.body?.totalDays) || 21));
     let days;
     if (Array.isArray(req.body?.days)) {
@@ -2447,13 +2447,19 @@ app.put('/api/internships/:id/attendance', requireAdmin, async (req, res) => {
       dates: days.filter(d => d.status === 'present').map(d => d.date).filter(Boolean),
       days, updatedAt: new Date().toISOString(), updatedByRole: req.userRole || 'admin'
     };
-    const projectCount = await pool.query(`SELECT COUNT(*)::int AS total FROM project_submissions WHERE (data->>'applicationId') = $1 AND lower(COALESCE(data->>'status','submitted')) = 'approved'`, [String(id)]);
-    const projectSubmitted = await pool.query(`SELECT COUNT(*)::int AS total FROM project_submissions WHERE (data->>'applicationId') = $1`, [String(id)]);
-    const projectApproved = Number(projectCount.rows[0]?.total || 0) > 0;
+    // one query on the photo-free side table (the real table holds up to 20 MB per file)
+    const projSrc = (global.nsfSidecar && global.nsfSidecar.project) ? 'nsf_project_submission_list_cache' : 'project_submissions';
+    const pc = await pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE lower(COALESCE(data->>'status','submitted')) = 'approved')::int AS approved
+         FROM ${projSrc} WHERE (data->>'applicationId') = $1`, [String(id)]);
+    const projectApproved = Number(pc.rows[0]?.approved || 0) > 0;
+    const projectSubmitted = Number(pc.rows[0]?.total || 0) > 0;
     const completionEligible = presentDays === 21 && projectApproved;
-    const updated = { ...current, attendance, projectSubmitted: Number(projectSubmitted.rows[0]?.total || 0) > 0, projectApproved, completionEligible };
-    const saved = await pool.query('UPDATE internships SET data=$1::jsonb WHERE id=$2 RETURNING id,data,created_at', [JSON.stringify(updated), id]);
-    return res.json({ id, ...(saved.rows[0].data || {}), submittedAt: saved.rows[0].created_at });
+    // merge only what changed (not the whole application row with its photos) and answer with just that
+    const patch = { attendance, projectSubmitted, projectApproved, completionEligible };
+    const saved = await pool.query('UPDATE internships SET data = data || $1::jsonb WHERE id=$2 RETURNING id, created_at', [JSON.stringify(patch), id]);
+    return res.json({ id, ...patch, submittedAt: saved.rows[0].created_at });
   } catch (error) {
     console.error('PUT /api/internships/:id/attendance:', error);
     return res.status(500).json({ error: 'Attendance save नहीं हो सकी।' });
@@ -2468,17 +2474,16 @@ app.post('/api/internships/:id/attendance/approve', requireAdmin, async (req, re
     await internshipTableReady;
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid internship application ID.' });
-    const found = await pool.query('SELECT id,data,created_at FROM internships WHERE id=$1 LIMIT 1', [id]);
+    const found = await pool.query("SELECT id, data->'attendance' AS att FROM internships WHERE id=$1 LIMIT 1", [id]);
     if (!found.rows.length) return res.status(404).json({ error: 'Internship application not found.' });
-    const current = found.rows[0].data || {}, attendance = current.attendance || {};
+    const attendance = found.rows[0].att || {};
     if (!Array.isArray(attendance.days) || attendance.days.length !== 21 || Number(attendance.totalDays) !== 21) {
       return res.status(409).json({ error: 'पहले 21-day attendance रिकॉर्ड सेव करें।' });
     }
     const approvedAttendance = { ...attendance, approved: true, approvalStatus: 'approved', approvedAt: new Date().toISOString(), approvedByRole: req.userRole || 'admin' };
-    const updated = { ...current, attendance: approvedAttendance };
-    const saved = await pool.query('UPDATE internships SET data=$1::jsonb WHERE id=$2 RETURNING id,data,created_at', [JSON.stringify(updated), id]);
+    const saved = await pool.query('UPDATE internships SET data = data || $1::jsonb WHERE id=$2 RETURNING id,created_at', [JSON.stringify({ attendance: approvedAttendance }), id]);
     nsfClearAdminListCache();
-    return res.json({ id, ...(saved.rows[0].data || {}), submittedAt: saved.rows[0].created_at });
+    return res.json({ id, attendance: approvedAttendance, submittedAt: saved.rows[0].created_at });
   } catch (error) {
     console.error('POST /api/internships/:id/attendance/approve:', error);
     return res.status(500).json({ error: 'Attendance approval नहीं हो सकी।' });
@@ -4363,19 +4368,28 @@ app.get('/api/student/projects', studentAuth, async (req, res) => {
     await Promise.all([studentAccountsTableReady, studentProjectSubmissionTableReady]);
     const account = await getStudentAccount(req.studentAccountId);
     if (!account) return res.status(404).json({ error: 'Student account नहीं मिला।' });
+    // Each submission carries its (up to 20 MB) file inside data. Filtering the real table
+    // would read every file; the side table holds the same rows WITHOUT the file contents.
+    const useSide = !!(global.nsfSidecar && global.nsfSidecar.project);
     const result = await pool.query(
-      `SELECT id,
-              jsonb_set(
-                data,
-                '{projectFile}',
-                COALESCE((data->'projectFile') - 'data', 'null'::jsonb),
-                true
-              ) AS data,
-              created_at
-         FROM project_submissions
-        WHERE (data->>'studentAccountId') = $1
-        ORDER BY created_at DESC
-        LIMIT 100`,
+      useSide
+        ? `SELECT id, data, created_at
+             FROM nsf_project_submission_list_cache
+            WHERE (data->>'studentAccountId') = $1
+            ORDER BY created_at DESC
+            LIMIT 100`
+        : `SELECT id,
+                  jsonb_set(
+                    data,
+                    '{projectFile}',
+                    COALESCE((data->'projectFile') - 'data', 'null'::jsonb),
+                    true
+                  ) AS data,
+                  created_at
+             FROM project_submissions
+            WHERE (data->>'studentAccountId') = $1
+            ORDER BY created_at DESC
+            LIMIT 100`,
       [String(account.id)]
     );
     return res.json({ projects: result.rows.map(r => ({ id:r.id, ...(r.data || {}), submittedAt:r.created_at })) });
@@ -4389,7 +4403,14 @@ app.post('/api/student/projects', studentAuth, publicFormLimiter, async (req, re
     await Promise.all([studentAccountsTableReady, internshipTableReady, studentProjectSubmissionTableReady]);
     const account = await getStudentAccount(req.studentAccountId);
     if (!account) return res.status(404).json({ error: 'Student account नहीं मिला।' });
-    const appResult = await pool.query('SELECT id,data FROM internships WHERE id=$1 LIMIT 1', [account.internship_id]);
+    // Read only the few fields needed (the application row also holds photos and documents)
+    const appResult = await pool.query(
+      `SELECT id, jsonb_build_object(
+                'studentName', data->'studentName', 'name', data->'name',
+                'mobile', data->'mobile', 'phone', data->'phone',
+                'collegeName', data->'collegeName', 'educationCollege', data->'educationCollege',
+                'internshipId', data->'internshipId', 'attendance', data->'attendance') AS data
+         FROM internships WHERE id=$1 LIMIT 1`, [account.internship_id]);
     if (!appResult.rows.length) return res.status(404).json({ error: 'Internship application नहीं मिला।' });
     const body = req.body || {};
     const title = String(body.title || '').trim().slice(0, 160);
@@ -4416,8 +4437,9 @@ app.post('/api/student/projects', studentAuth, publicFormLimiter, async (req, re
     const saved = await pool.query('INSERT INTO project_submissions (data) VALUES ($1::jsonb) RETURNING id,created_at', [JSON.stringify(submission)]);
     const attendance = appData.attendance || {};
     const eligible = Number(attendance.presentDays || 0) >= 21;
-    const updatedApp = { ...appData, projectSubmitted: true, projectSubmittedAt: saved.rows[0].created_at, completionEligible: eligible };
-    await pool.query('UPDATE internships SET data=$1::jsonb WHERE id=$2', [JSON.stringify(updatedApp), account.internship_id]);
+    // merge only the three changed keys instead of re-sending the whole application row
+    const patch = { projectSubmitted: true, projectSubmittedAt: saved.rows[0].created_at, completionEligible: eligible };
+    await pool.query('UPDATE internships SET data = data || $1::jsonb WHERE id=$2', [JSON.stringify(patch), account.internship_id]);
     return res.status(201).json({ ok:true, id:saved.rows[0].id, completionEligible:eligible, message:'Project successfully submit हो गया।' });
   } catch (error) {
     console.error('POST /api/student/projects:', error);
