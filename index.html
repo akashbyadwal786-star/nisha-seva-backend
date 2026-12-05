@@ -3417,8 +3417,8 @@ html body header#site-header .nsf-dd-menu a::after{left:14px!important;right:14p
  function card(m){
   var a=document.createElement('article');a.className='nfm-card';
   var av=document.createElement('div');av.className='nfm-av';av.textContent=initials(m.name);
-  var img=new Image();img.alt=m.name+' photo';img.loading='lazy';img.className='nfm-av';
-  img.onload=function(){av.replaceWith(img)};img.src=API+m.photo;
+  var img=new Image();img.alt=m.name+' photo';img.decoding='async';img.className='nfm-av';
+  img.onload=function(){if(av.parentNode)av.replaceWith(img)};img.src=/^https?:/i.test(m.photo||'')?m.photo:API+m.photo;
   a.appendChild(av);
   var b=document.createElement('b');b.textContent=m.name;a.appendChild(b);
   if(m.designation){var e=document.createElement('em');e.textContent=m.designation;a.appendChild(e);}
