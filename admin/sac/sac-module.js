@@ -1103,7 +1103,7 @@ function mount(root, ctx){
     S.org=Object.assign({},ORG_FALLBACK,ctx.org||{});
     root.innerHTML='<div class="sac"><div class="sac-card">Loading…</div></div>';
     var settle=ctx.api('/api/sac/free-meta').then(function(r){S.org=Object.assign({},ORG_FALLBACK,r.org||{});S.role=r.role||S.role}).catch(function(){});
-    settle.then(prepAssets).then(function(){if(kind==='letter')autoText(true);fdraw()});
+    settle.then(prepAssets).then(function(){if(kind==='letter')autoText(true);if(ctx.freeTab==='hist'){F.tab='hist';fdraw();fload();return}fdraw()});
     return {state:F,draw:fdraw};
   }
 
