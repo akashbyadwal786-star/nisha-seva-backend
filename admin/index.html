@@ -2142,7 +2142,7 @@ let sacLoading=null;
 function sacLoadScript(){
   if(window.NSF_SAC)return Promise.resolve();
   if(sacLoading)return sacLoading;
-  const urls=["/admin/sac/sac-module.js?v=7",API+"/admin/sac/sac-module.js?v=7"];
+  const urls=["/admin/sac/sac-module.js?v=8",API+"/admin/sac/sac-module.js?v=8"];
   function tryLoad(i){
     return new Promise(function(res,rej){
       if(i>=urls.length){rej(new Error("AK-SAC module file could not be loaded. Check that admin/sac/sac-module.js is uploaded on the server (tried: "+urls.join(" , ")+")."));return}
