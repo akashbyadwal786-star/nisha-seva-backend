@@ -4911,9 +4911,11 @@ window.addEventListener('resize',keepInside);window.addEventListener('orientatio
 <script id="nsf-later-runner">
 /* Feature scripts run one by one right after the page has loaded, in the original order, so the first screen paints faster. */
 (function(){var q=null,started=false;
-function step(){if(!q.length)return;var o=q.shift(),n=document.createElement('script');n.text=o.text;try{document.head.appendChild(n)}catch(e){}
- setTimeout(step,0)}
-function start(){if(started)return;started=true;q=[].slice.call(document.querySelectorAll('script[type="text/nsf-later"]')).map(function(x){return {id:x.id,text:x.text}});step()}
+function step(){if(!q.length)return;var o=q.shift(),n=document.createElement('script');
+ if(o.src){n.src=o.src;n.async=false;n.onload=n.onerror=function(){setTimeout(step,0)}}else{n.text=o.text}
+ try{document.head.appendChild(n)}catch(e){}
+ if(!o.src)setTimeout(step,0)}
+function start(){if(started)return;started=true;q=[].slice.call(document.querySelectorAll('script[type="text/nsf-later"],script[type="text/nsf-later-src"]')).map(function(x){return {id:x.id,text:x.text,src:x.getAttribute('data-src')||''}});step()}
 window.nsfRunLater=start;
 if(document.readyState==='complete')setTimeout(start,0);else addEventListener('load',function(){setTimeout(start,0)});
 ['pointerdown','keydown','touchstart','scroll'].forEach(function(e){addEventListener(e,start,{once:true,passive:true})});
