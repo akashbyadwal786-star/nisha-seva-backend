@@ -221,7 +221,7 @@ app.use('/api', (req, res, next) => {
   if (req.method !== 'GET' || req.headers.authorization || !NSF_PUB_RE.test(req.originalUrl)) return next();
   const key = req.originalUrl, hit = nsfPubCache.get(key);
   res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=120');
-  if (hit && Date.now() - hit.at < 30000) { res.set('X-Cache', 'HIT'); return res.status(200).type('application/json').send(hit.body); }
+  if (hit && !req.headers['x-nsf-warm'] && Date.now() - hit.at < 300000) { res.set('X-Cache', 'HIT'); return res.status(200).type('application/json').send(hit.body); }
   const origJson = res.json.bind(res);
   res.json = (b) => {
     try { if (res.statusCode === 200) { nsfPubCache.set(key, { at: Date.now(), body: JSON.stringify(b) }); if (nsfPubCache.size > 200) nsfPubCache.delete(nsfPubCache.keys().next().value); } } catch (_) {}
@@ -5863,12 +5863,24 @@ const server = app.listen(PORT, () => {
 });
 
 /* Hostinger (LiteSpeed) stops a Node app that has seen no request for 300 seconds ("lsnode: no request in 300 seconds, exit").
-   A small request to our own public address every 4 minutes counts as traffic and keeps the app (and its DB connection) warm. */
+   Every 2 minutes the app calls its own public address: this counts as traffic (so the app never sleeps) and, one by one,
+   refreshes the public-page caches so visitors never wait for the database. Results are written to the runtime log as [KEEPALIVE]. */
 if (!process.env.NSF_NO_KEEPALIVE) {
-  const keepUrl = (process.env.KEEPALIVE_URL || (PUBLIC_BASE_URL.replace(/\/$/, '') + '/api/health'));
-  const ping = () => { try { fetch(keepUrl, { headers: { 'user-agent': 'nsf-keepalive' }, signal: AbortSignal.timeout(20000) }).catch(() => {}); } catch (_) {} };
-  setTimeout(ping, 60000).unref();
-  setInterval(ping, 4 * 60 * 1000).unref();
+  const base = (process.env.KEEPALIVE_BASE || PUBLIC_BASE_URL).replace(/\/$/, '');
+  const paths = ['/api/health', '/api/public-impact-stats', '/api/public/donor-wall', '/api/public/transparency', '/api/public/impact', '/api/programs', '/api/events', '/api/gallery', '/api/public/members', '/api/public/site-settings'];
+  let runs = 0, busy = false, lastOk = true;
+  const warm = async () => {
+    if (busy) return; busy = true; runs++;
+    let ok = 0, failed = 0, firstErr = '';
+    for (const p of paths) {
+      try { const r = await fetch(base + p, { headers: { 'user-agent': 'nsf-keepalive', 'x-nsf-warm': '1' }, signal: AbortSignal.timeout(20000) }); if (r.status < 500) ok++; else { failed++; firstErr = firstErr || (p + ' -> ' + r.status); } await r.arrayBuffer().catch(() => {}); }
+      catch (e) { failed++; firstErr = firstErr || (p + ' -> ' + ((e && (e.cause && e.cause.code || e.name)) || 'error')); }
+    }
+    if (runs <= 3 || failed || !lastOk) console.log('[KEEPALIVE] ' + base + ' ok=' + ok + ' failed=' + failed + (firstErr ? ' first=' + firstErr : ''));
+    lastOk = !failed; busy = false;
+  };
+  setTimeout(warm, 5000).unref();
+  setInterval(warm, 2 * 60 * 1000).unref();
 }
 
 // Database schema initialization continues in the background. Routes that
