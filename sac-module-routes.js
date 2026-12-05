@@ -149,6 +149,7 @@ function normalizeMember(row, flag) {
     blood: clean(pick(d, ['bloodGroup', 'blood']), 6),
     dob: toISODate(pick(d, ['dob', 'dateOfBirth', 'birthDate'])),
     area: clean(pick(d, ['workingArea', 'area', 'block', 'district', 'city', 'village']), 80),
+    bio: clean(pick(d, ['bio', 'shortBio', 'about', 'aboutMe', 'profile', 'description']), 400),
     joined,
     validUntil,
     referredBy: clean(pick(d, ['referredBy', 'referrer', 'referrerCode', 'referredByCode', 'refBy', 'referralUsed']), 80),
@@ -639,7 +640,7 @@ module.exports = function registerSacRoutes(deps) {
     const out = {};
     Object.keys(f || {}).slice(0, 40).forEach((k) => {
       if (!/^[A-Za-z0-9_]{1,40}$/.test(k)) return;
-      const long = k === 'body' || k === 'agenda' || k === 'work' || k === 'strengths';
+      const long = k === 'body' || k === 'agenda' || k === 'work' || k === 'strengths' || k === 'cc';
       let v = String(f[k] == null ? '' : f[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
       v = long ? v.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 3500)
                : v.replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -763,7 +764,7 @@ module.exports = function registerSacRoutes(deps) {
      Mobile, e-mail, address and payment details are never returned. */
   function publicGroup(m) {
     const t = `${m.role} ${m.designation}`.toLowerCase();
-    if (/board|director|trustee|president|chairman|chairperson|treasurer|secretary|founder|advisor|adviser/.test(t)) return 'board';
+    if (/board|director|trustee|president|chairman|chairperson|treasurer|secretary|founder|advisor|adviser|महासचिव|सचिव|अध्यक्ष|उपाध्यक्ष|कोषाध्यक्ष|संस्थापक|निदेशक|सलाहकार/.test(t)) return 'board';
     if (/leader|coordinator|head|in-?charge|captain|convener|lead\b/.test(t)) return 'leader';
     return 'member';
   }
@@ -781,6 +782,7 @@ module.exports = function registerSacRoutes(deps) {
             group: publicGroup(m),
             designation: generic ? '' : (m.designation || ''),
             area: m.area || '',
+            bio: m.bio || '',
             since: (m.joined || '').slice(0, 4),
             photo: `/api/public/members/${m.id}/photo`
           };
