@@ -1854,6 +1854,9 @@ const tabs = [
   ["financeReconcile","Bank Reconciliation"],
   ["financeReports","Financial Reports"],
   ["financeAudit","Finance Audit Trail"],
+  ["inventory","Inventory Management"],
+  ["adminApprovals","Admin Approvals"],
+  ["approvalsMine","My Approval Requests"],
   ["akmsm","AKM-SM Overview"],
   ["transparency","Transparency Page"],
   ["donationPledges","Monthly Donors"],
@@ -2619,7 +2622,8 @@ function renderDashboard(){
       ["financeAccounts","Bank & Cash Accounts","Manage account labels and opening balances","🏦"],
       ["financeReconcile","Bank Reconciliation","Import CSV and match bank entries","⇄"],
       ["financeReports","Financial Reports","Date-wise income and expense reports","📈"],
-      ["financeAudit","Finance Audit Trail","Review financial activity history","🔎"]
+      ["financeAudit","Finance Audit Trail","Review financial activity history","🔎"],
+      ["inventory","Inventory Management","Stock, purchase, sales, distribution register & requisitions","📦"]
     ]}
   ];
   const totalModules=groups.reduce((n,g)=>n+g.items.length,0);
@@ -2705,16 +2709,17 @@ async function jsShowTimeline(id){const box=document.getElementById('js-timeline
 const NSF_MENU_GROUPS=[
  {id:'home',ic:'🏠',hi:'मुख्य',en:'Home',items:['dashboard','siteSettings']},
  {id:'ctrl',ic:'🛡',hi:'कंट्रोल सेंटर',en:'Panels on/off · Logs',accent:1,items:['controlCenter']},
+ {id:'myreq',ic:'📨',hi:'मेरे अप्रूवल अनुरोध',en:'My approval requests',accent:1,items:['approvalsMine']},
  {id:'coord',ic:'🧭',hi:'समन्वय मंत्री',en:'Coordination',items:['coordDash']},
- {id:'akmsm',ic:'✅',hi:'AKM-SM PANEL',en:'Approvals & Requests',accent:1,items:['akmsm','volunteers','internships','members','projectSubmissions','financeApprovals','communityRequests','jansamadhan']},
- {id:'giving',ic:'💰',hi:'दान और फाइनेंस',en:'Donations & Finance',items:['donors','donationPledges','financeDashboard','financeDonations','financeIncome','financeExpenses','financeLedger','financeAccounts','financeReconcile','financeReports','financeAudit']},
+ {id:'akmsm',ic:'✅',hi:'AKM-SM PANEL',en:'Approvals & Requests',accent:1,items:['akmsm','adminApprovals','volunteers','internships','members','projectSubmissions','financeApprovals','communityRequests','jansamadhan']},
+ {id:'giving',ic:'💰',hi:'दान और फाइनेंस',en:'Donations & Finance',items:['donors','donationPledges','financeDashboard','financeDonations','financeIncome','financeExpenses','financeLedger','financeAccounts','financeReconcile','financeReports','financeAudit','inventory']},
  {id:'site',ic:'🌐',hi:'वेबसाइट सामग्री',en:'Website Content',items:['programs','events','gallery','documents','transparency','impactStories','impactLocations','communityEvents','knowledgeLibrary','newsletter']},
  {id:'people',ic:'🤝',hi:'लोग और संदेश',en:'People & Messages',items:['contactMessages','missions','certificates']},
  {id:'edu',ic:'🎓',hi:'शिक्षा और इंटर्नशिप',en:'Education & Internship',items:['eduDash','eduPrograms','internshipDocuments','studentPortal','aksa','studentImpactSuite']},
  {id:'impact',ic:'🌱',hi:'सेवा-प्रभाव (Impact Studio)',en:'Work updates, villages, schemes',items:['impactStudio','fundraisers']},
  {id:'sec',ic:'📋',hi:'सचिवालय',en:'Secretariat',items:['secretaryPanel','secretariatInbox']}
 ];
-const NSF_TAB_ICONS={controlCenter:"🛡",coordDash:"🧭",eduDash:"🎓",eduPrograms:"📚",impactStudio:"🌱",fundraisers:"🤝",siteSettings:"⚙",dashboard:"▣",programs:"▦",events:"📅",gallery:"▧",documents:"▤",donors:"♡",volunteers:"♟",internships:"🎓",internshipDocuments:"📄",studentPortal:"🔳",aksa:"✨",projectSubmissions:"▱",members:"♟",contactMessages:"☏",communityRequests:"🤝",jansamadhan:"🧭",newsletter:"✉",impactLocations:"🗺️",missions:"🎯",certificates:"🏅",impactStories:"✨",communityEvents:"🗓",knowledgeLibrary:"📚",studentImpactSuite:"📈",secretaryPanel:"📋",secretariatInbox:"📥",financeDashboard:"📊",financeDonations:"💚",financeIncome:"↗",financeExpenses:"↘",financeApprovals:"✓",financeLedger:"📒",financeAccounts:"🏦",financeReconcile:"⇄",financeReports:"📈",financeAudit:"🔎",akmsm:"✅",transparency:"🔍",donationPledges:"🔁"};
+const NSF_TAB_ICONS={controlCenter:"🛡",coordDash:"🧭",eduDash:"🎓",eduPrograms:"📚",impactStudio:"🌱",fundraisers:"🤝",siteSettings:"⚙",dashboard:"▣",programs:"▦",events:"📅",gallery:"▧",documents:"▤",donors:"♡",volunteers:"♟",internships:"🎓",internshipDocuments:"📄",studentPortal:"🔳",aksa:"✨",projectSubmissions:"▱",members:"♟",contactMessages:"☏",communityRequests:"🤝",jansamadhan:"🧭",newsletter:"✉",impactLocations:"🗺️",missions:"🎯",certificates:"🏅",impactStories:"✨",communityEvents:"🗓",knowledgeLibrary:"📚",studentImpactSuite:"📈",secretaryPanel:"📋",secretariatInbox:"📥",financeDashboard:"📊",financeDonations:"💚",financeIncome:"↗",financeExpenses:"↘",financeApprovals:"✓",financeLedger:"📒",financeAccounts:"🏦",financeReconcile:"⇄",financeReports:"📈",financeAudit:"🔎",inventory:"📦",adminApprovals:"🗂",approvalsMine:"📨",akmsm:"✅",transparency:"🔍",donationPledges:"🔁"};
 function nsfTabBtn(tab){
   return `<button data-section="${tab[0]}" data-icon="${NSF_TAB_ICONS[tab[0]]||"◆"}" class="${tab[0]===current?"active":""}" onclick="current='${tab[0]}';render()"><span class="menu-label">${tab[1]}</span><span class="nsf-bdg" data-bdg="${tab[0]}" hidden></span></button>`;
 }
@@ -2741,6 +2746,7 @@ async function nsfLoadBadges(force){
     const it=nsfAkmCache.d.items||{};
     document.querySelectorAll('[data-bdg]').forEach(b=>{const v=it[b.dataset.bdg];if(v>0){b.textContent=v>99?'99+':v;b.hidden=false}else b.hidden=true});
     document.querySelectorAll('[data-bdg-g]').forEach(b=>{const g=NSF_MENU_GROUPS.find(x=>x.id===b.dataset.bdgG);if(!g)return;const s=g.items.reduce((a,k)=>a+(it[k]||0),0);if(s>0){b.textContent=s>99?'99+':s;b.hidden=false}else b.hidden=true});
+    try{if(force||!window.nsfAprT||Date.now()-window.nsfAprT>60000){window.nsfAprT=Date.now();const ap=await api('/api/approvals/summary');const tt=Object.values(ap.summary||{}).reduce((n,x)=>n+(x.PENDING||0),0);document.querySelectorAll('[data-bdg="adminApprovals"]').forEach(b=>{b.textContent=tt>99?'99+':tt;b.hidden=!(tt>0)})}}catch(e){}
   }catch(e){/* badges are optional */}
 }
 async function renderAkmsm(){
@@ -2897,10 +2903,10 @@ async function render(){
     return;
   }
 
-  const coordinatorTabs = ["coordDash","siteSettings"];
-  const educationTabs = ["eduDash","eduPrograms","internships","internshipDocuments","studentPortal","projectSubmissions","certificates","studentImpactSuite","siteSettings"];
-  const secretaryTabs = ["secretaryPanel","siteSettings"];
-  const financeTabs = ["siteSettings","financeDashboard","financeDonations","financeIncome","financeExpenses","financeApprovals","financeLedger","financeAccounts","financeReconcile","financeReports","financeAudit"];
+  const coordinatorTabs = ["coordDash","approvalsMine","siteSettings"];
+  const educationTabs = ["eduDash","eduPrograms","internships","internshipDocuments","studentPortal","projectSubmissions","certificates","studentImpactSuite","approvalsMine","siteSettings"];
+  const secretaryTabs = ["secretaryPanel","approvalsMine","siteSettings"];
+  const financeTabs = ["siteSettings","financeDashboard","financeDonations","financeIncome","financeExpenses","financeApprovals","financeLedger","financeAccounts","financeReconcile","financeReports","financeAudit","inventory","approvalsMine"];
   if(currentRole === "secretary" && !secretaryTabs.includes(current)) current = "secretaryPanel";
   if(currentRole === "coordinator" && !coordinatorTabs.includes(current)) current = "coordDash";
   if(currentRole === "education" && !educationTabs.includes(current)) current = "eduDash";
@@ -2908,7 +2914,7 @@ async function render(){
   const visibleTabs = currentRole === "secretary" ? tabs.filter(t => secretaryTabs.includes(t[0])) :
     (currentRole === "coordinator" ? tabs.filter(t => coordinatorTabs.includes(t[0])) :
     (currentRole === "education" ? tabs.filter(t => educationTabs.includes(t[0])) :
-    (currentRole === "treasurer" ? tabs.filter(t => financeTabs.includes(t[0]) && t[0] !== "financeApprovals") : tabs.filter(t => t[0] !== "secretaryPanel"))));
+    (currentRole === "treasurer" ? tabs.filter(t => financeTabs.includes(t[0]) && t[0] !== "financeApprovals") : tabs.filter(t => t[0] !== "secretaryPanel" && t[0] !== "approvalsMine"))));
 
   app.innerHTML = `
 
@@ -2950,6 +2956,8 @@ async function render(){
 
 
   nsfLoadBadges();
+  if(current === "adminApprovals" && currentRole === "admin"){ await renderAdminApprovals(); return; }
+  if(current === "approvalsMine" && currentRole !== "admin"){ await renderApprovalsMine(); return; }
   if(current === "coordDash"){ await renderCoordDash(); return; }
   if(current === "eduDash" || current === "eduPrograms"){ await renderEduDash(current === "eduPrograms" ? "prog" : "ov"); return; }
   if(current === "controlCenter"){ await renderControlCenter(); return; }
@@ -2980,6 +2988,7 @@ async function render(){
   if(current === "donationPledges"){ await renderPledgesAdmin(); nsfLoadBadges(); return; }
   if(current === "impactStudio"){ await renderImpactAdmin("updates"); nsfLoadBadges(); return; }
   if(current === "fundraisers"){ await renderImpactAdmin("fund"); nsfLoadBadges(); return; }
+  if(current === "inventory"){ await renderInventory(); return; }
   if(current.startsWith("finance")){
     await renderFinanceModule(current);
     return;
@@ -3349,7 +3358,7 @@ function card(x){
         ID: ${esc(x.id)}
       </div>
 
-      <pre>${esc(JSON.stringify(x,null,2))}</pre>
+      ${recordBoxes(x)}
 
     </div>
 
@@ -3357,6 +3366,36 @@ function card(x){
 
 }
 
+
+
+/* ---- readable record boxes (replaces raw JSON dump in generic lists) ---- */
+function recordBoxes(x){
+  const LAB={name:'Name',fullName:'Full Name',phone:'Mobile',mobile:'Mobile',email:'Email',address:'Address',designation:'Designation',area:'Area / City',bio:'Short Bio',reason:'Reason / Notes',status:'Status',submittedAt:'Submitted',createdAt:'Created',approvedBy:'Approved By',approvedAt:'Approved On',source:'Source',occupation:'Occupation',membershipType:'Membership Type',joined:'Joined',joinDate:'Join Date'};
+  const nice=k=>LAB[k]||String(k).replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').replace(/^./,c=>c.toUpperCase());
+  const isImg=v=>typeof v==='string'&&/^(data:image\/[a-z+.-]+;base64,|https?:\/\/\S+\.(?:png|jpe?g|webp|gif)(?:\?\S*)?$)/i.test(v);
+  const isFile=v=>typeof v==='string'&&/^data:[^;,]+;base64,/i.test(v);
+  const dt=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T/.test(v))return v;const d=new Date(v);return isNaN(d)?v:d.toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
+  const hide=new Set(['id','password','passwordHash','token','pin']);
+  let photo='',boxes=[];
+  Object.keys(x||{}).forEach(k=>{
+    if(hide.has(k))return;let v=x[k];
+    if(v===null||v===undefined||v==='')return;
+    if(isImg(v)){if(!photo)photo=v;return}
+    if(isFile(v)){boxes.push([k,'📎 File attached',false]);return}
+    if(Array.isArray(v))v=v.map(i=>typeof i==='object'?JSON.stringify(i):String(i)).join(', ');
+    else if(typeof v==='object'){
+      const inner=Object.keys(v).filter(i=>v[i]!==''&&v[i]!==null&&typeof v[i]!=='object'&&!isFile(v[i])).map(i=>nice(i)+': '+v[i]).join(' · ');
+      v=inner||'—';
+    }else if(typeof v==='boolean')v=v?'Yes':'No';
+    else v=dt(v);
+    v=String(v);if(!v)return;
+    boxes.push([k,v,v.length>60||k==='bio'||k==='address'||k==='reason']);
+  });
+  const ph=photo?'<img class="rb-photo" loading="lazy" alt="photo" src="'+esc(photo)+'">':'';
+  const grid=boxes.map(b=>'<div class="rb-box'+(b[2]?' rb-wide':'')+'"><span>'+esc(nice(b[0]))+'</span><b>'+esc(b[1].length>600?b[1].slice(0,600)+'…':b[1])+'</b></div>').join('');
+  return '<div class="rb-wrap">'+ph+'<div class="rb-grid">'+(grid||'<div class="small">No details.</div>')+'</div></div>';
+}
+if(!document.getElementById('rb-css')){const st=document.createElement('style');st.id='rb-css';st.textContent='.rb-wrap{display:flex;gap:14px;align-items:flex-start;margin-top:10px}.rb-photo{width:84px;height:84px;border-radius:12px;object-fit:cover;border:2px solid rgba(232,185,94,.7);flex:0 0 auto;background:#0b1220}.rb-grid{flex:1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.rb-box{min-width:0;padding:9px 11px;border-radius:10px;background:rgba(127,127,127,.12);border:1px solid rgba(127,127,127,.28)}.rb-box span{display:block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;opacity:.7;margin-bottom:3px}.rb-box b{display:block;font-weight:600;font-size:14px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}.rb-wide{grid-column:1/-1}@media(max-width:560px){.rb-wrap{flex-direction:column}.rb-grid{grid-template-columns:1fr 1fr}.rb-wide{grid-column:1/-1}}';document.head.appendChild(st)}
 
 /* =========================================================
    GALLERY PHOTO EDITOR
@@ -3753,7 +3792,7 @@ async function saveQuickContent(){
    ========================================================= */
 
 const NSF_REC_FORM=new Set(["events","documents","donors","members","contactMessages","newsletter"]);
-const NSF_REC_DEFAULTS={events:["title","date","location","description","image"],documents:["title","category","description","fileUrl"],donors:["name","amount","message"],members:[],contactMessages:[],newsletter:[]};
+const NSF_REC_DEFAULTS={events:["title","date","location","description","image"],documents:["title","category","description","fileUrl"],donors:["name","amount","message"],members:["name","phone","email","address","designation","area","bio","photo","status"],contactMessages:[],newsletter:[]};
 function nsfRecordForm(x){
   x=x&&typeof x==="object"?x:{};
   const sec=current,isEdit=x.id!==undefined&&x.id!==null,PH="[file payload omitted from list view]";
@@ -4584,7 +4623,7 @@ async function downloadProjectFile(id){
  try{
   const payload=await api('/api/projectSubmissions/'+encodeURIComponent(id)+'/file');
   const file=payload.projectFile||{};
-  const match=/^data:([^;,]+);base64,([\\s\\S]+)$/.exec(String(file.data||''));
+  const match=/^data:([^;,]+);base64,([\s\S]+)$/.exec(String(file.data||''));
   if(!match) throw new Error('Project file data is unavailable.');
   const binary=atob(match[2]), bytes=new Uint8Array(binary.length);
   for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
@@ -6403,7 +6442,7 @@ function openVerification(code,url){
 const financeLabels={
   financeDashboard:"Finance Dashboard",financeDonations:"Donation Accounts",financeIncome:"Income Register",
   financeExpenses:"Expense Register",financeApprovals:"Expense Approvals",financeLedger:"Cash Book / Ledger",
-  financeAccounts:"Bank & Cash Accounts",financeReconcile:"Bank Reconciliation",financeReports:"Financial Reports",financeAudit:"Finance Audit Trail"
+  financeAccounts:"Bank & Cash Accounts",financeReconcile:"Bank Reconciliation",financeReports:"Financial Reports",financeAudit:"Finance Audit Trail",inventory:"Inventory Management"
 };
 function financeMoney(v){return '₹'+Number(v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function financePill(status){const s=String(status||'').toLowerCase();return `<span class="finance-pill ${esc(s)}">${esc(status||'—')}</span>`;}
@@ -6747,6 +6786,597 @@ nsfStudioExtras=function(){_nsfStudioExtrasV2();nsfRenderBulkPicker();};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
 </script>
+
+<script id="nsf-contrast-guard">
+/* Contrast guard: whatever theme / inline colour is active, text that is hard to read gets switched to black or white. */
+(function(){
+  var MAXN=2600,timer=null,busy=false;
+  function parse(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');if(!m)return null;var p=m[1].split(/[ ,\/]+/).filter(Boolean).map(parseFloat);return {r:p[0],g:p[1],b:p[2],a:p.length>3&&!isNaN(p[3])?p[3]:1}}
+  function lum(c){function f(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)}return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b)}
+  function cr(a,b){var x=lum(a),y=lum(b);if(x<y){var t=x;x=y;y=t}return (x+.05)/(y+.05)}
+  function stops(cs){var out=[],re=/rgba?\([^)]*\)/g,m;while((m=re.exec(cs)))out.push(parse(m[0]));return out.filter(function(c){return c&&c.a>.4})}
+  function bgOf(el){
+    var n=el,base=null;
+    while(n&&n.nodeType===1){
+      var cs=getComputedStyle(n),bi=cs.backgroundImage;
+      if(bi&&bi!=='none'&&/gradient/.test(bi)){var st=stops(bi);if(st.length)return st}
+      var c=parse(cs.backgroundColor);
+      if(c&&c.a>=.85)return [c];
+      if(c&&c.a>.05&&!base)base=c;
+      n=n.parentElement;
+    }
+    return [base&&base.a>.3?base:{r:255,g:255,b:255,a:1}];
+  }
+  function fixEl(el){
+    var cs=getComputedStyle(el);
+    if(cs.display==='none'||cs.visibility==='hidden')return;
+    var fg=parse(cs.color);if(!fg)return;
+    var bgs=bgOf(el),cur=Math.min.apply(null,bgs.map(function(b){return cr(fg,b)}));
+    if(el.dataset.cgFix){return}
+    if(cur>=4.2)return;
+    var white={r:255,g:255,b:255},ink={r:17,g:24,b:39};
+    var cw=Math.min.apply(null,bgs.map(function(b){return cr(white,b)})),ci=Math.min.apply(null,bgs.map(function(b){return cr(ink,b)}));
+    var pick=cw>=ci?'#ffffff':'#111827';
+    el.dataset.cgFix='1';el.dataset.cgOrig=el.style.getPropertyValue('color')+'|'+el.style.getPropertyPriority('color');
+    el.style.setProperty('color',pick,'important');
+  }
+  function reset(root){
+    (root||document).querySelectorAll('[data-cg-fix]').forEach(function(el){
+      var o=(el.dataset.cgOrig||'|').split('|');
+      if(o[0])el.style.setProperty('color',o[0],o[1]||'');else el.style.removeProperty('color');
+      delete el.dataset.cgFix;delete el.dataset.cgOrig;
+    });
+  }
+  function run(full){
+    if(busy)return;busy=true;
+    try{
+      if(full)reset();
+      var roots=[document.getElementById('content'),document.querySelector('header'),document.querySelector('.tabs')].concat([].slice.call(document.querySelectorAll('.modal,.modalbox,.nsf-modal')));
+      var n=0;
+      roots.forEach(function(r){
+        if(!r)return;
+        var it=document.createTreeWalker(r,NodeFilter.SHOW_ELEMENT,null),e=r;
+        while(e&&n<MAXN){
+          var tn=e.tagName;
+          if(!/^(SCRIPT|STYLE|SVG|PATH|IMG|CANVAS|BR|HR|OPTION)$/i.test(tn)){
+            var own=false,k=e.childNodes;
+            for(var i=0;i<k.length;i++){if(k[i].nodeType===3&&/\S/.test(k[i].nodeValue)){own=true;break}}
+            if(own||/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tn)){fixEl(e);n++}
+          }
+          e=it.nextNode();
+        }
+      });
+    }catch(err){}
+    busy=false;
+  }
+  function later(full){clearTimeout(timer);timer=setTimeout(function(){(window.requestIdleCallback||function(f){f()})(function(){run(full)})},full?60:350)}
+  window.nsfContrastGuard=function(){later(true)};
+  var mo=new MutationObserver(function(ms){
+    for(var i=0;i<ms.length;i++){var m=ms[i];if(m.type==='childList'&&m.addedNodes.length){later(false);return}}
+  });
+  function start(){mo.observe(document.body,{childList:true,subtree:true});later(true)}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+  document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-ss]'))setTimeout(function(){later(true)},120)},true);
+})();
+</script>
+<script id="nsf-inventory-ui">
+/* ===== NSF Inventory Management UI (Treasurer / Finance panel) ===== */
+(function(){
+'use strict';
+var INV={tab:'dash',meta:null,items:null,filters:{q:'',category:'',filter:'active'},dist:{from:'',to:'',q:''},rep:{kind:'stock',from:'',to:''},busy:false};
+var TYPE_LABEL={OPENING:'Opening Stock',PURCHASE:'Purchase',RECEIPT:'Received (Donation)',RETURN_IN:'Return In',ADJUST_IN:'Count Gain',SALE:'Sale',ISSUE:'Issued / Distributed',RETURN_OUT:'Return to Supplier',DAMAGE:'Damaged / Expired',ADJUST_OUT:'Count Loss'};
+var TABS=[['dash','📊','Dashboard'],['items','📦','Items'],['inward','📥','Purchase / Receipt'],['sales','🧾','Sales'],['dist','📤','Distribution Register'],['adjust','🔧','Returns · Damage · Count'],['req','📝','Requisitions'],['parties','👥','Suppliers & Beneficiaries'],['reports','📑','Reports'],['log','🕘','Audit Trail']];
+function E(v){return (typeof esc==='function')?esc(v):String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function M(v){return '₹'+Number(v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function N(v){var n=Number(v||0);return n.toLocaleString('en-IN',{maximumFractionDigits:3})}
+function D(d){if(!d)return '';var s=String(d).slice(0,10).split('-');return s.length===3?s[2]+'-'+s[1]+'-'+s[0]:String(d)}
+function today(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function isAdmin(){return typeof currentRole!=='undefined'&&currentRole==='admin'}
+function call(path,opt){return api('/api/inventory'+path,opt)}
+function post(path,body){return call(path,{method:'POST',body:JSON.stringify(body||{})})}
+function css(){
+  if(document.getElementById('inv-css'))return;
+  var s=document.createElement('style');s.id='inv-css';
+  s.textContent='.inv{--ln:rgba(127,127,127,.3);--bx:rgba(127,127,127,.1)}.inv *{box-sizing:border-box}'+
+  '.inv-tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 10px;-webkit-overflow-scrolling:touch}.inv-tabs button{flex:0 0 auto;border:1px solid var(--ln);background:var(--bx);color:inherit;border-radius:999px;padding:9px 14px;font-weight:700;cursor:pointer;white-space:nowrap}'+
+  '.inv-tabs button.on{background:#0b5944;color:#fff;border-color:#0b5944}'+
+  '.inv h2{margin:6px 0 4px}.inv h3{margin:18px 0 8px}.inv .sub{opacity:.75;font-size:13px;margin:0 0 10px}'+
+  '.inv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}.inv-kpi{border:1px solid var(--ln);background:var(--bx);border-radius:14px;padding:13px}.inv-kpi small{display:block;opacity:.75;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.03em}.inv-kpi b{display:block;font-size:22px;margin-top:5px}.inv-kpi em{font-style:normal;font-size:11px;opacity:.7}'+
+  '.inv-kpi.warn{border-color:#d97706}.inv-kpi.bad{border-color:#dc2626}'+
+  '.inv-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.inv-row>*{min-width:0}'+
+  '.inv-btn{border:1px solid var(--ln);background:var(--bx);color:inherit;border-radius:10px;padding:9px 13px;font-weight:700;cursor:pointer;font:inherit;font-weight:700}.inv-btn:hover{filter:brightness(1.1)}'+
+  '.inv-btn.pri{background:#0b5944;color:#fff;border-color:#0b5944}.inv-btn.red{background:#b91c1c;color:#fff;border-color:#b91c1c}.inv-btn.gold{background:#f2c14e;color:#2b1f05;border-color:#e0a82e}.inv-btn.sm{padding:5px 9px;font-size:12px;border-radius:8px}'+
+  '.inv input,.inv select,.inv textarea{width:100%;border:1px solid var(--ln);border-radius:10px;padding:10px;font:inherit;background:rgba(255,255,255,.92);color:#111}'+
+  '.inv .inv-row input,.inv .inv-row select{width:auto;flex:1 1 150px}'+
+  '.inv label{display:block;font-weight:700;font-size:12.5px;margin:0 0 4px}'+
+  '.inv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;border:1px solid var(--ln);background:var(--bx);border-radius:14px;padding:14px;margin:10px 0}.inv-form .full{grid-column:1/-1}'+
+  '.inv-wrap{overflow-x:auto;border:1px solid var(--ln);border-radius:12px;margin:8px 0}.inv table{width:100%;border-collapse:collapse;min-width:640px;font-size:13.5px}.inv th{text-align:left;padding:9px 10px;background:var(--bx);font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}.inv td{padding:9px 10px;border-top:1px solid var(--ln);vertical-align:top}'+
+  '.inv td.n,.inv th.n{text-align:right;white-space:nowrap}.inv-acts{display:flex;gap:4px;flex-wrap:wrap}'+
+  '.inv-pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;border:1px solid var(--ln)}.inv-pill.ok{background:#dcfce7;color:#14532d;border-color:#86efac}.inv-pill.low{background:#fef3c7;color:#78350f;border-color:#fcd34d}.inv-pill.out{background:#fee2e2;color:#7f1d1d;border-color:#fca5a5}.inv-pill.in{background:#dbeafe;color:#1e3a8a;border-color:#93c5fd}.inv-pill.off{background:#e5e7eb;color:#374151}'+
+  '.inv-bar{height:10px;border-radius:6px;background:linear-gradient(90deg,#16845e,#f2c14e);min-width:3px}'+
+  '.inv-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.inv-card{border:1px solid var(--ln);background:var(--bx);border-radius:14px;padding:12px}'+
+  '.inv-msg{margin:8px 0;padding:10px 12px;border-radius:10px;font-weight:700}.inv-msg.ok{background:#dcfce7;color:#14532d}.inv-msg.err{background:#fee2e2;color:#7f1d1d}'+
+  '.inv-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99990;display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto}.inv-box{background:#fff;color:#111;border-radius:16px;max-width:680px;width:100%;padding:18px;margin:auto}.inv-box label{color:#111}.inv-box h3{margin:0 0 10px}'+
+  '@media(max-width:600px){.inv-form{grid-template-columns:1fr}.inv-tabs button{padding:8px 11px}.inv-kpi b{font-size:19px}}';
+  document.head.appendChild(s);
+}
+function msg(text,kind){var m=document.getElementById('invMsg');if(!m)return;m.innerHTML=text?'<div class="inv-msg '+(kind||'ok')+'">'+E(text)+'</div>':'';if(text&&m.scrollIntoView)m.scrollIntoView({block:'nearest',behavior:'smooth'})}
+function fail(e){msg((e&&e.message)||'Something went wrong.','err')}
+function csv(name,rows){
+  var c=rows.map(function(r){return r.map(function(v){v=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}).join(',')}).join('\r\n');
+  var b=new Blob(['﻿'+c],{type:'text/csv;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1500);
+}
+function printHtml(title,body){
+  var w=window.open('','_blank');if(!w){alert('Browser popup blocked. Please allow popups for this site.');return}
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+E(title)+'</title><style>body{font-family:Arial,sans-serif;color:#111;margin:24px}h1{font-size:20px;margin:0}h2{font-size:16px;margin:14px 0 6px}.org{text-align:center;border-bottom:3px double #0b5944;padding-bottom:8px;margin-bottom:12px}.org small{display:block;color:#555}table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border:1px solid #888;padding:6px 8px;text-align:left}th{background:#eee}td.n,th.n{text-align:right}.sig{display:flex;justify-content:space-between;margin-top:48px;font-size:12px}.sig div{border-top:1px solid #333;padding-top:4px;min-width:160px;text-align:center}.kv{display:grid;grid-template-columns:170px 1fr;gap:4px 10px;font-size:13.5px;margin:8px 0}.kv b{color:#333}@media print{button{display:none}}</style></head><body><div class="org"><h1>NISHA SEVA FOUNDATION</h1><small>Inventory Management · '+E(title)+'</small></div>'+body+'<p style="margin-top:20px;font-size:11px;color:#666">Printed on '+E(new Date().toLocaleString('en-IN'))+'</p><button onclick="window.print()" style="margin-top:10px;padding:8px 16px">🖨 Print</button></body></html>');
+  w.document.close();
+}
+function tbl(head,rows,opts){
+  opts=opts||{};
+  if(!rows.length)return '<div class="inv-card" style="opacity:.8">'+E(opts.empty||'No records yet.')+'</div>';
+  return '<div class="inv-wrap"><table><thead><tr>'+head.map(function(h){return '<th'+(h[0]==='>'?' class="n"':'')+'>'+E(h.replace(/^>/,''))+'</th>'}).join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+}
+function modal(title,html,onSubmit,okLabel){
+  var o=document.createElement('div');o.className='inv-ov';o.innerHTML='<form class="inv-box inv"><h3>'+title+'</h3><div id="invModalMsg"></div>'+html+'<div class="inv-row" style="margin-top:14px"><button class="inv-btn pri" type="submit">'+E(okLabel||'Save')+'</button><button class="inv-btn" type="button" data-x="1">Cancel</button></div></form>';
+  document.body.appendChild(o);
+  var f=o.querySelector('form');
+  o.addEventListener('click',function(e){if(e.target===o||e.target.getAttribute('data-x'))o.remove()});
+  f.addEventListener('submit',async function(e){e.preventDefault();var b=f.querySelector('button[type=submit]');b.disabled=true;try{var data={};new FormData(f).forEach(function(v,k){data[k]=v});await onSubmit(data,o)}catch(er){var mm=o.querySelector('#invModalMsg');mm.innerHTML='<div class="inv-msg err">'+E(er.message||er)+'</div>';b.disabled=false}});
+  var first=f.querySelector('input:not([type=hidden]),select,textarea');if(first&&!('ontouchstart' in window))first.focus();
+  return o;
+}
+function field(label,name,val,o){
+  o=o||{};var t=o.type||'text';
+  if(t==='textarea')return '<div class="'+(o.full?'full':'')+'"><label>'+E(label)+'</label><textarea name="'+name+'" rows="'+(o.rows||2)+'" maxlength="'+(o.max||2000)+'"'+(o.req?' required':'')+'>'+E(val||'')+'</textarea></div>';
+  if(t==='select')return '<div class="'+(o.full?'full':'')+'"><label>'+E(label)+'</label><select name="'+name+'"'+(o.req?' required':'')+'>'+o.opts.map(function(x){var v=Array.isArray(x)?x[0]:x,l=Array.isArray(x)?x[1]:x;return '<option value="'+E(v)+'"'+(String(v)===String(val)?' selected':'')+'>'+E(l)+'</option>'}).join('')+'</select></div>';
+  return '<div class="'+(o.full?'full':'')+'"><label>'+E(label)+(o.req?' *':'')+'</label><input name="'+name+'" type="'+t+'" value="'+E(val==null?'':val)+'"'+(o.req?' required':'')+(o.step?' step="'+o.step+'"':'')+(o.min!=null?' min="'+o.min+'"':'')+(o.list?' list="'+o.list+'"':'')+(o.ph?' placeholder="'+E(o.ph)+'"':'')+(o.max?' maxlength="'+o.max+'"':'')+(o.auto?' autocomplete="'+o.auto+'"':'')+'></div>';
+}
+async function loadMeta(force){if(!INV.meta||force)INV.meta=await call('/meta');return INV.meta}
+async function loadItems(){var r=await call('/items?filter=all');INV.items=r.items;return r.items}
+function itemList(items){return '<datalist id="invItems">'+items.filter(function(x){return x.active}).map(function(x){return '<option value="'+E(x.code+' · '+x.name)+'">'+E('stock '+N(x.stock)+' '+x.unit)+'</option>'}).join('')+'</datalist>'}
+function partyList(){return '<datalist id="invParties">'+((INV.meta&&INV.meta.parties)||[]).map(function(p){return '<option value="'+E(p.name)+'">'+E(p.party_type+(p.phone?' · '+p.phone:''))+'</option>'}).join('')+'</datalist>'}
+function pickItem(text){
+  var t=String(text||'').trim().toLowerCase(),it=(INV.items||[]);
+  return it.find(function(x){return (x.code+' · '+x.name).toLowerCase()===t})||it.find(function(x){return x.code.toLowerCase()===t})||it.find(function(x){return x.name.toLowerCase()===t&&x.active})||null;
+}
+function stockPill(x){if(!x.active)return '<span class="inv-pill off">Inactive</span>';if(x.stock<=0)return '<span class="inv-pill out">Out of stock</span>';if(Number(x.min_stock)>0&&x.stock<=Number(x.min_stock))return '<span class="inv-pill low">Low</span>';return '<span class="inv-pill ok">OK</span>'}
+function partyFill(name){var p=((INV.meta&&INV.meta.parties)||[]).find(function(x){return x.name.toLowerCase()===String(name||'').toLowerCase()});return p||null}
+
+/* ---------- shell ---------- */
+window.renderInventory=async function(){
+  css();var c=document.getElementById('content');if(!c)return;
+  c.innerHTML='<div class="inv"><h2>📦 Inventory Management</h2><p class="sub">Stock, purchase, sales, distribution register, requisitions and reports — all in one place. Every change is recorded in the Audit Trail.</p>'+
+   '<div class="inv-tabs" id="invTabs">'+TABS.map(function(t){return '<button type="button" data-t="'+t[0]+'" class="'+(INV.tab===t[0]?'on':'')+'">'+t[1]+' '+t[2]+'</button>'}).join('')+'</div><div id="invMsg"></div><div id="invBody"><div class="inv-card">Loading…</div></div></div>';
+  c.querySelector('#invTabs').onclick=function(e){var b=e.target.closest('button[data-t]');if(!b)return;INV.tab=b.getAttribute('data-t');renderInventory()};
+  try{await loadMeta();await loadItems();await SCREENS[INV.tab]()}catch(e){document.getElementById('invBody').innerHTML='<div class="inv-msg err">'+E(e.message||e)+'</div>'}
+};
+function body(){return document.getElementById('invBody')}
+function again(){var m=document.getElementById('invMsg'),h=m?m.innerHTML:'';return window.renderInventory().then(function(){var n=document.getElementById('invMsg');if(n&&h)n.innerHTML=h})}
+
+var SCREENS={};
+/* ---------- dashboard ---------- */
+SCREENS.dash=async function(){
+  var d=await call('/dashboard'),t=d.totals,m=d.month||{},mx=Math.max.apply(null,d.byCategory.map(function(x){return x.value}).concat([1])),rq=d.requisitions||{};
+  body().innerHTML=
+  '<div class="inv-row"><button class="inv-btn pri" data-go="item">➕ Add Item</button><button class="inv-btn" data-go="inward">📥 Purchase / Receive</button><button class="inv-btn" data-go="sales">🧾 New Sale</button><button class="inv-btn gold" data-go="dist">📤 Issue / Distribute</button><button class="inv-btn" data-go="adjust">🔧 Stock Count</button><button class="inv-btn" data-go="req">📝 New Requisition</button></div>'+
+  '<div class="inv-kpis"><div class="inv-kpi"><small>Active items</small><b>'+t.items+'</b><em>'+t.inactive+' inactive</em></div><div class="inv-kpi"><small>Stock value</small><b>'+M(t.stockValue)+'</b><em>at average purchase rate</em></div>'+
+  '<div class="inv-kpi '+(t.low?'warn':'')+'"><small>Low stock</small><b>'+t.low+'</b><em>at or below minimum</em></div><div class="inv-kpi '+(t.out?'bad':'')+'"><small>Out of stock</small><b>'+t.out+'</b><em>needs purchase</em></div>'+
+  '<div class="inv-kpi"><small>This month in</small><b>'+M(m.in_amt)+'</b><em>'+(m.in_cnt||0)+' entries</em></div><div class="inv-kpi"><small>This month out</small><b>'+M(m.out_amt)+'</b><em>'+(m.out_cnt||0)+' entries</em></div>'+
+  '<div class="inv-kpi '+(rq.PENDING?'warn':'')+'"><small>Requisitions pending</small><b>'+(rq.PENDING||0)+'</b><em>'+(rq.APPROVED||0)+' approved · '+(rq.RETURNED||0)+' returned</em></div></div>'+
+  '<div class="inv-grid2"><div><h3>⚠️ Low / Out of stock</h3>'+tbl(['Item','>Stock','>Min',''],d.lowItems.map(function(x){return '<tr><td>'+E(x.name)+'</td><td class="n">'+N(x.stock)+' '+E(x.unit)+'</td><td class="n">'+N(x.min)+'</td><td><button class="inv-btn sm" data-reqitem="'+x.id+'">Request</button></td></tr>'}).concat(d.outItems.map(function(x){return '<tr><td>'+E(x.name)+'</td><td class="n"><span class="inv-pill out">0</span></td><td class="n">—</td><td><button class="inv-btn sm" data-reqitem="'+x.id+'">Request</button></td></tr>'})),{empty:'All items are well stocked 👍'})+'</div>'+
+  '<div><h3>🏷 Stock value by category</h3><div class="inv-card">'+(d.byCategory.length?d.byCategory.map(function(x){return '<div style="margin:7px 0"><div style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><span>'+E(x.category)+'</span><b>'+M(x.value)+'</b></div><div class="inv-bar" style="width:'+Math.max(2,Math.round(x.value/mx*100))+'%"></div></div>'}).join(''):'No stock yet.')+'</div>'+
+  '<h3>📤 Most distributed (30 days)</h3>'+tbl(['Item','>Qty'],d.topIssued.map(function(x){return '<tr><td>'+E(x.name)+'</td><td class="n">'+N(x.qty)+' '+E(x.unit)+'</td></tr>'}),{empty:'No distribution in the last 30 days.'})+'</div></div>'+
+  '<h3>🕘 Recent entries</h3>'+tbl(['Date','No.','Type','Item','>Qty','Party / Purpose'],d.recent.map(function(x){return '<tr><td>'+D(x.txn_date)+'</td><td>'+E(x.txn_no)+'</td><td><span class="inv-pill in">'+E(TYPE_LABEL[x.txn_type]||x.txn_type)+'</span></td><td>'+E(x.item_name)+'</td><td class="n">'+N(x.qty)+' '+E(x.unit)+'</td><td>'+E(x.party_name||x.purpose||'')+'</td></tr>'}));
+  body().onclick=function(e){var g=e.target.closest('[data-go]');if(g){var k=g.getAttribute('data-go');if(k==='item'){INV.tab='items';again().then(function(){itemForm()})}else{INV.tab=k;again()}return}var r=e.target.closest('[data-reqitem]');if(r){INV.tab='req';INV.reqItem=Number(r.getAttribute('data-reqitem'));again()}};
+};
+
+/* ---------- items ---------- */
+function itemForm(x){
+  x=x||{};var meta=INV.meta;
+  var o=modal(x.id?'✏ Edit item':'➕ Add item',
+   '<datalist id="invCats">'+meta.categories.map(function(c){return '<option value="'+E(c)+'">'}).join('')+'</datalist><datalist id="invUnits">'+meta.units.map(function(c){return '<option value="'+E(c)+'">'}).join('')+'</datalist><datalist id="invLocs">'+meta.locations.map(function(c){return '<option value="'+E(c)+'">'}).join('')+'</datalist>'+
+   '<div class="inv-form">'+field('Item name','name',x.name,{req:1,max:160,full:1})+field('Category','category',x.category,{list:'invCats',max:80})+field('Unit','unit',x.unit||'Nos',{list:'invUnits',max:24,req:1})+field('Store / Location','location',x.location,{list:'invLocs',max:120})+field('Minimum stock (alert)','minStock',x.min_stock||0,{type:'number',step:'0.001',min:0})+field('Purchase rate (₹)','purchaseRate',x.purchase_rate||0,{type:'number',step:'0.01',min:0})+field('Sale price (₹)','salePrice',x.sale_price||0,{type:'number',step:'0.01',min:0})+
+   (x.id?'':field('Opening stock','openingQty',0,{type:'number',step:'0.001',min:0}))+field('Description','description',x.description,{type:'textarea',full:1})+'</div>',
+   async function(d,ov){await (x.id?call('/items/'+x.id,{method:'PUT',body:JSON.stringify(d)}):post('/items',d));ov.remove();await loadMeta(true);msg(x.id?'Item updated.':'Item added.');again()});
+}
+SCREENS.items=async function(){
+  var f=INV.filters,meta=INV.meta;
+  var r=await call('/items?q='+encodeURIComponent(f.q)+'&category='+encodeURIComponent(f.category)+'&filter='+f.filter),rows=r.items;
+  body().innerHTML='<div class="inv-row"><input id="invQ" placeholder="🔍 Search name / code / category" value="'+E(f.q)+'"><select id="invCat"><option value="">All categories</option>'+meta.categories.map(function(c){return '<option'+(c===f.category?' selected':'')+'>'+E(c)+'</option>'}).join('')+'</select><select id="invFlt">'+[['active','Active'],['low','Low stock'],['out','Out of stock'],['inactive','Inactive'],['all','All']].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===f.filter?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div>'+
+   '<div class="inv-row"><button class="inv-btn pri" id="invAdd">➕ Add Item</button><button class="inv-btn" id="invImp">⬆ Import CSV</button><button class="inv-btn" id="invExp">⬇ Export CSV</button><button class="inv-btn" id="invPrt">🖨 Print stock list</button></div>'+
+   tbl(['Code','Item','Category','>Stock','>Min','>Rate','>Value','Status',''],rows.map(function(x){
+     return '<tr><td>'+E(x.code)+'</td><td><b>'+E(x.name)+'</b><br><small>'+E(x.location||'')+'</small></td><td>'+E(x.category||'')+'</td><td class="n"><b>'+N(x.stock)+'</b> '+E(x.unit)+'</td><td class="n">'+N(x.min_stock)+'</td><td class="n">'+M(x.avg_rate)+'</td><td class="n">'+M(x.stock_value)+'</td><td>'+stockPill(x)+'</td><td><div class="inv-acts"><button class="inv-btn sm" data-a="ledger" data-id="'+x.id+'">Ledger</button>'+(x.active?'<button class="inv-btn sm" data-a="in" data-id="'+x.id+'">Receive</button><button class="inv-btn sm" data-a="out" data-id="'+x.id+'">Issue</button><button class="inv-btn sm" data-a="sell" data-id="'+x.id+'">Sell</button>':'')+'<button class="inv-btn sm" data-a="edit" data-id="'+x.id+'">Edit</button><button class="inv-btn sm" data-a="tog" data-id="'+x.id+'">'+(x.active?'Deactivate':'Activate')+'</button>'+(isAdmin()?'<button class="inv-btn sm red" data-a="del" data-id="'+x.id+'">Delete</button>':'')+'</div></td></tr>'}),{empty:'No items found. Click “Add Item” to start.'});
+  var q=document.getElementById('invQ'),t;
+  q.oninput=function(){clearTimeout(t);t=setTimeout(function(){f.q=q.value;SCREENS.items()},350)};
+  document.getElementById('invCat').onchange=function(){f.category=this.value;SCREENS.items()};
+  document.getElementById('invFlt').onchange=function(){f.filter=this.value;SCREENS.items()};
+  document.getElementById('invAdd').onclick=function(){itemForm()};
+  document.getElementById('invExp').onclick=function(){csv('inventory-items-'+today()+'.csv',[['Code','Item','Category','Unit','Location','Stock','Minimum','Avg rate','Stock value','Sale price','Status']].concat(rows.map(function(x){return [x.code,x.name,x.category,x.unit,x.location,x.stock,x.min_stock,x.avg_rate,x.stock_value,x.sale_price,x.active?'Active':'Inactive']})))};
+  document.getElementById('invPrt').onclick=function(){printHtml('Stock list',tbl(['Code','Item','Category','>Stock','Unit','>Rate','>Value'],rows.filter(function(x){return x.active}).map(function(x){return '<tr><td>'+E(x.code)+'</td><td>'+E(x.name)+'</td><td>'+E(x.category||'')+'</td><td class="n">'+N(x.stock)+'</td><td>'+E(x.unit)+'</td><td class="n">'+M(x.avg_rate)+'</td><td class="n">'+M(x.stock_value)+'</td></tr>'}))+'<h2>Total stock value: '+M(rows.filter(function(x){return x.active}).reduce(function(a,x){return a+x.stock_value},0))+'</h2>')};
+  document.getElementById('invImp').onclick=function(){
+    modal('⬆ Import items (CSV)','<p class="sub" style="color:#333">Columns (first row = heading): <b>name, category, unit, qty, rate, salePrice, minStock, location</b>. Only <b>name</b> is required. Existing names are skipped. Max 500 rows.</p><div class="inv-form"><div class="full"><label>Choose CSV file</label><input type="file" name="file" accept=".csv,text/csv"></div><div class="full"><label>…or paste CSV text</label><textarea name="text" rows="6" placeholder="name,category,unit,qty,rate\nRice 25kg,Food &amp; Ration,Bag,20,1200"></textarea></div></div>',
+     async function(d,ov){var text=d.text||'';var fi=ov.querySelector('input[type=file]');if(fi&&fi.files[0])text=await fi.files[0].text();var rowsIn=parseCsv(text);if(!rowsIn.length)throw new Error('No rows found.');var res=await post('/items/import',{rows:rowsIn});ov.remove();msg('Imported '+res.added+' item(s), skipped '+res.skipped+(res.errors.length?'. Problems: '+res.errors.join(' | '):'')+'.',res.errors.length?'err':'ok');again()},'Import');
+  };
+  body().onclick=async function(e){
+    var b=e.target.closest('button[data-a]');if(!b)return;var id=Number(b.getAttribute('data-id')),x=rows.find(function(r){return r.id===id}),a=b.getAttribute('data-a');
+    try{
+      if(a==='edit')itemForm(x);
+      else if(a==='tog'){await post('/items/'+id+'/toggle');msg('Item status changed.');again()}
+      else if(a==='del'){if(!confirm('Delete "'+x.name+'" permanently?'))return;await call('/items/'+id,{method:'DELETE'});msg('Item deleted.');again()}
+      else if(a==='ledger')showLedger(id);
+      else if(a==='in'){INV.pre={itemId:id};INV.tab='inward';again()}
+      else if(a==='out'){INV.pre={itemId:id};INV.tab='dist';again()}
+      else if(a==='sell'){INV.pre={itemId:id};INV.tab='sales';again()}
+    }catch(er){fail(er)}
+  };
+};
+function parseCsv(text){
+  var rows=[],cur=[],f='',q=false,i,c;text=String(text||'').replace(/^﻿/,'');
+  for(i=0;i<text.length;i++){c=text[i];if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){cur.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;cur.push(f);f='';if(cur.some(function(x){return x.trim()}))rows.push(cur);cur=[]}else f+=c}
+  cur.push(f);if(cur.some(function(x){return x.trim()}))rows.push(cur);
+  if(rows.length<2)return [];var h=rows[0].map(function(x){return x.trim().toLowerCase().replace(/[^a-z]/g,'')});
+  var pos=function(names){for(var k=0;k<names.length;k++){var p=h.indexOf(names[k]);if(p>-1)return p}return -1};
+  var P={name:pos(['name','item','itemname']),category:pos(['category']),unit:pos(['unit']),qty:pos(['qty','quantity','stock','openingstock']),rate:pos(['rate','purchaserate','price']),salePrice:pos(['saleprice','sellingprice']),minStock:pos(['minstock','minimum','min']),location:pos(['location','store'])};
+  if(P.name<0)throw new Error('The CSV needs a "name" column.');
+  return rows.slice(1,501).map(function(r){var o={};for(var k in P)o[k]=P[k]>-1?(r[P[k]]||'').trim():'';return o});
+}
+async function showLedger(id){
+  var d=await call('/items/'+id+'/ledger'),it=d.item;
+  var rows=d.rows.map(function(x){return '<tr style="'+(x.status!=='POSTED'?'opacity:.5;text-decoration:line-through':'')+'"><td>'+D(x.txn_date)+'</td><td>'+E(x.txn_no)+'</td><td>'+E(TYPE_LABEL[x.txn_type]||x.txn_type)+'</td><td>'+E(x.party_name||x.purpose||'')+'</td><td class="n">'+(x.direction===1?N(x.qty):'')+'</td><td class="n">'+(x.direction===-1?N(x.qty):'')+'</td><td class="n"><b>'+N(x.balance)+'</b></td></tr>'});
+  var o=document.createElement('div');o.className='inv-ov';o.innerHTML='<div class="inv-box inv" style="max-width:900px"><h3>📒 Stock ledger — '+E(it.name)+' ('+E(it.code)+')</h3><div class="inv-kpis"><div class="inv-kpi"><small>Current stock</small><b>'+N(it.stock)+' '+E(it.unit)+'</b></div><div class="inv-kpi"><small>Total in</small><b>'+N(it.in_qty)+'</b></div><div class="inv-kpi"><small>Total out</small><b>'+N(it.out_qty)+'</b></div><div class="inv-kpi"><small>Value</small><b>'+M(it.stock_value)+'</b></div></div>'+tbl(['Date','No.','Type','Party / Purpose','>In','>Out','>Balance'],rows)+'<div class="inv-row"><button class="inv-btn" data-p="1">🖨 Print</button><button class="inv-btn" data-c="1">⬇ CSV</button><button class="inv-btn pri" data-x="1">Close</button></div></div>';
+  document.body.appendChild(o);
+  o.onclick=function(e){if(e.target===o||e.target.getAttribute('data-x'))o.remove();else if(e.target.getAttribute('data-p'))printHtml('Stock ledger — '+it.name,'<h2>'+E(it.name)+' ('+E(it.code)+') — balance '+N(it.stock)+' '+E(it.unit)+'</h2>'+tbl(['Date','No.','Type','Party / Purpose','>In','>Out','>Balance'],rows));else if(e.target.getAttribute('data-c'))csv('ledger-'+it.code+'.csv',[['Date','No.','Type','Party/Purpose','In','Out','Balance','Status']].concat(d.rows.map(function(x){return [x.txn_date,x.txn_no,TYPE_LABEL[x.txn_type]||x.txn_type,x.party_name||x.purpose||'',x.direction===1?x.qty:'',x.direction===-1?x.qty:'',x.balance,x.status]})))};
+}
+
+/* ---------- entry forms (inward / sales / distribution) ---------- */
+function txnRows(list,opts){
+  opts=opts||{};
+  return tbl(['Date','No.','Item','>Qty','>Rate','>Amount',opts.partyHead||'Party','Ref / Purpose','Status',''],list.map(function(x){
+    return '<tr style="'+(x.status!=='POSTED'?'opacity:.55':'')+'"><td>'+D(x.txn_date)+'</td><td>'+E(x.txn_no)+'<br><span class="inv-pill in">'+E(TYPE_LABEL[x.txn_type]||x.txn_type)+'</span></td><td>'+E(x.item_name)+'</td><td class="n">'+N(x.qty)+' '+E(x.unit)+'</td><td class="n">'+(x.rate?M(x.rate):'—')+'</td><td class="n">'+(x.amount?M(x.amount):'—')+'</td><td>'+E(x.party_name||'')+(x.party_phone?'<br><small>'+E(x.party_phone)+'</small>':'')+(x.area?'<br><small>'+E(x.area)+'</small>':'')+'</td><td>'+E(x.reference_no||'')+(x.purpose?'<br><small>'+E(x.purpose)+'</small>':'')+'</td><td>'+(x.status==='POSTED'?'<span class="inv-pill ok">Posted</span>':'<span class="inv-pill off" title="'+E(x.cancel_reason||'')+'">Cancelled</span>')+'</td><td><div class="inv-acts"><button class="inv-btn sm" data-a="slip" data-id="'+x.id+'">🖨 Slip</button>'+(x.status==='POSTED'?'<button class="inv-btn sm red" data-a="cancel" data-id="'+x.id+'">Cancel</button>':'')+'</div></td></tr>'}),{empty:opts.empty||'No entries yet.'});
+}
+function listen(fn){var b=body();if(INV._h)b.removeEventListener('click',INV._h);INV._h=fn;b.addEventListener('click',fn)}
+function bindTxnActions(list){
+  listen(async function h(e){
+    var b=e.target.closest('button[data-a]');if(!b)return;var id=Number(b.getAttribute('data-id')),a=b.getAttribute('data-a');
+    if(a==='slip'){try{var d=await call('/txns/'+id);printSlip(d.txn)}catch(er){fail(er)}}
+    else if(a==='cancel'){var why=prompt('Reason for cancelling this entry (required):');if(!why||why.trim().length<3)return;try{await post('/txns/'+id+'/cancel',{reason:why.trim()});msg('Entry cancelled and stock corrected.');again()}catch(er){fail(er)}}
+  });
+}
+function printSlip(t){
+  var title=({ISSUE:'Material Issue / Distribution Slip',SALE:'Sale Invoice / Slip',PURCHASE:'Purchase / Goods Received Note',RECEIPT:'Material Received (Donation) Note'})[t.txn_type]||'Stock Entry';
+  var partyLabel=({ISSUE:'Issued to',SALE:'Sold to',PURCHASE:'Supplier',RECEIPT:'Received from'})[t.txn_type]||'Party';
+  printHtml(title,'<h2>'+E(title)+'</h2><div class="kv"><b>Slip / Entry No.</b><span>'+E(t.txn_no)+'</span><b>Date</b><span>'+D(t.txn_date)+'</span><b>'+partyLabel+'</b><span>'+E(t.party_name||'—')+'</span>'+(t.party_phone?'<b>Mobile</b><span>'+E(t.party_phone)+'</span>':'')+(t.area?'<b>Village / Area</b><span>'+E(t.area)+'</span>':'')+(t.purpose?'<b>Purpose / Programme</b><span>'+E(t.purpose)+'</span>':'')+(t.reference_no?'<b>Reference / Bill No.</b><span>'+E(t.reference_no)+'</span>':'')+(t.payment_mode?'<b>Payment mode</b><span>'+E(t.payment_mode)+'</span>':'')+'</div>'+
+   tbl(['Item','>Qty','Unit','>Rate','>Amount'],['<tr><td>'+E(t.item_name)+' ('+E(t.item_code)+')</td><td class="n">'+N(t.qty)+'</td><td>'+E(t.unit)+'</td><td class="n">'+(t.rate?M(t.rate):'—')+'</td><td class="n">'+(t.amount?M(t.amount):'—')+'</td></tr>'])+
+   (t.remarks?'<p><b>Remarks:</b> '+E(t.remarks)+'</p>':'')+(t.status!=='POSTED'?'<p style="color:#b91c1c"><b>CANCELLED</b>: '+E(t.cancel_reason||'')+'</p>':'')+
+   '<div class="sig"><div>'+(t.txn_type==='ISSUE'?'Received by (signature)':'Party signature')+'</div><div>Store keeper / Treasurer</div><div>Authorised by'+(t.authorised_by?': '+E(t.authorised_by):'')+'</div></div>');
+}
+async function entryScreen(cfg){
+  var items=INV.items.filter(function(x){return x.active}),pre=INV.pre||{};INV.pre=null;
+  var pi=items.find(function(x){return x.id===pre.itemId});
+  var list=await call('/txns?type='+cfg.listType+'&limit=60&status=ALL');
+  var listHtml=cfg.render?cfg.render(list.txns):txnRows(list.txns,{partyHead:cfg.partyHead,empty:cfg.empty});
+  body().innerHTML=itemList(INV.items)+partyList()+'<h3>'+cfg.title+'</h3><p class="sub">'+cfg.sub+'</p><form id="invForm" class="inv-form" autocomplete="off">'+cfg.fields(pi)+'<div class="full inv-row"><button class="inv-btn pri" type="submit">'+cfg.btn+'</button><span id="invHint" class="sub" style="margin:0"></span></div></form><h3>'+cfg.listTitle+'</h3>'+listHtml;
+  var f=document.getElementById('invForm'),hint=document.getElementById('invHint');
+  var itemInput=f.querySelector('[name=itemText]');
+  function upd(){var it=pickItem(itemInput.value);hint.textContent=it?('Available: '+N(it.stock)+' '+it.unit+(it.sale_price&&cfg.type==='SALE'?' · Sale price '+M(it.sale_price):'')):'';if(it){var r=f.querySelector('[name=rate]');if(r&&!r.value){r.value=cfg.type==='SALE'?(it.sale_price||''):(it.purchase_rate||'')}}}
+  itemInput.oninput=upd;itemInput.onchange=upd;upd();
+  var pn=f.querySelector('[name=partyName]');if(pn)pn.onchange=function(){var p=partyFill(pn.value);if(p&&p.phone){var ph=f.querySelector('[name=partyPhone]');if(ph&&!ph.value)ph.value=p.phone}};
+  f.onsubmit=async function(e){
+    e.preventDefault();var it=pickItem(itemInput.value);if(!it){msg('Choose an item from the list.','err');return}
+    var d={};new FormData(f).forEach(function(v,k){d[k]=v});d.itemId=it.id;d.type=(f.querySelector('[name=type]')||{}).value||cfg.type;delete d.itemText;
+    var b=f.querySelector('button[type=submit]');b.disabled=true;
+    try{var r=await post('/txns',d);msg((cfg.done||'Saved')+' — No. '+r.txnNo+'.');if(cfg.autoSlip){var t=await call('/txns/'+r.id);printSlip(t.txn)}INV.items=null;again()}catch(er){fail(er);b.disabled=false}
+  };
+  bindTxnActions();
+}
+function itemField(pi){return '<div class="full"><label>Item *</label><input name="itemText" list="invItems" required placeholder="Type item name or code and choose" value="'+E(pi?pi.code+' · '+pi.name:'')+'"></div>'}
+SCREENS.inward=function(){
+  return entryScreen({type:'PURCHASE',listType:'IN',title:'📥 Purchase / Material received',sub:'Record goods bought from a supplier, in-kind donations received, or material coming back. Stock increases immediately.',btn:'💾 Save inward entry',listTitle:'Recent inward entries',partyHead:'Supplier / Donor',done:'Inward entry saved',
+   fields:function(pi){return itemField(pi)+field('Entry type','type','PURCHASE',{type:'select',opts:[['PURCHASE','Purchase (bought)'],['RECEIPT','Received as donation / gift'],['RETURN_IN','Returned by beneficiary / customer']]})+field('Quantity','qty','',{type:'number',step:'0.001',min:'0.001',req:1})+field('Rate per unit (₹)','rate','',{type:'number',step:'0.01',min:0})+field('Date','date',today(),{type:'date',req:1})+field('Supplier / Donor name','partyName','',{list:'invParties',max:160})+field('Mobile','partyPhone','',{max:30})+field('Bill / Challan No.','referenceNo','',{max:120})+field('Payment mode','paymentMode','',{type:'select',opts:[['','—'],'CASH','UPI','BANK_TRANSFER','CHEQUE','CREDIT','DONATION']})+field('Remarks','remarks','',{type:'textarea',full:1})}});
+};
+SCREENS.sales=function(){
+  return entryScreen({type:'SALE',listType:'SALE',title:'🧾 Sale',sub:'Sell items (for example kits, books or products). Rate is filled from the item’s sale price and can be changed. Stock decreases immediately.',btn:'💾 Save sale & print slip',listTitle:'Recent sales',partyHead:'Buyer',done:'Sale saved',autoSlip:true,
+   fields:function(pi){return itemField(pi)+field('Quantity','qty','',{type:'number',step:'0.001',min:'0.001',req:1})+field('Rate per unit (₹)','rate','',{type:'number',step:'0.01',min:0})+field('Date','date',today(),{type:'date',req:1})+field('Buyer name','partyName','',{list:'invParties',max:160,ph:'Walk-in buyer'})+field('Mobile','partyPhone','',{max:30})+field('Invoice / Slip No.','referenceNo','',{max:120})+field('Payment mode','paymentMode','CASH',{type:'select',opts:['CASH','UPI','BANK_TRANSFER','CHEQUE','CREDIT']})+field('Remarks','remarks','',{type:'textarea',full:1})}});
+};
+SCREENS.dist=async function(){
+  var items=INV.items.filter(function(x){return x.active}),pre=INV.pre||{};INV.pre=null;var pi=items.find(function(x){return x.id===pre.itemId});
+  var F=INV.dist;
+  var qs='/txns?type=ISSUE&limit=500&status=ALL'+(F.from?'&from='+F.from:'')+(F.to?'&to='+F.to:'')+(F.q?'&q='+encodeURIComponent(F.q):'');
+  var list=await call(qs);
+  var totalQ=list.txns.filter(function(x){return x.status==='POSTED'}).length;
+  body().innerHTML=itemList(INV.items)+partyList()+'<datalist id="invPurp">'+INV.meta.purposes.map(function(p){return '<option value="'+E(p)+'">'}).join('')+'</datalist>'+
+   '<h3>📤 Distribution / Issue entry</h3><p class="sub">Record material given to a beneficiary, village, school or programme. A signed slip can be printed for your records.</p><form id="invForm" class="inv-form" autocomplete="off">'+itemField(pi)+field('Quantity','qty','',{type:'number',step:'0.001',min:'0.001',req:1})+field('Date','date',today(),{type:'date',req:1})+field('Given to (person / organisation)','partyName','',{list:'invParties',max:160,req:1})+field('Mobile','partyPhone','',{max:30})+field('Village / Area','area','',{max:160})+field('Purpose / Programme / Event','purpose','',{list:'invPurp',max:200,req:1})+field('Authorised by','authorisedBy','',{max:120})+field('Reference / Request No.','referenceNo','',{max:120})+field('Remarks','remarks','',{type:'textarea',full:1})+'<div class="full inv-row"><button class="inv-btn gold" type="submit">📤 Save & print issue slip</button><span id="invHint" class="sub" style="margin:0"></span></div></form>'+
+   '<h3>📖 Distribution register</h3><div class="inv-row"><input type="date" id="dFrom" value="'+E(F.from)+'" title="From"><input type="date" id="dTo" value="'+E(F.to)+'" title="To"><input id="dQ" placeholder="🔍 person / programme / item" value="'+E(F.q)+'"><button class="inv-btn" id="dGo">Apply</button><button class="inv-btn" id="dCsv">⬇ CSV</button><button class="inv-btn" id="dPrt">🖨 Print register</button></div>'+
+   '<p class="sub">'+totalQ+' posted entries shown.</p>'+txnRows(list.txns,{partyHead:'Given to',empty:'No distribution entries for this filter.'});
+  var f=document.getElementById('invForm'),hint=document.getElementById('invHint'),it=f.querySelector('[name=itemText]');
+  function upd(){var x=pickItem(it.value);hint.textContent=x?'Available: '+N(x.stock)+' '+x.unit:''}it.oninput=upd;it.onchange=upd;upd();
+  var pn=f.querySelector('[name=partyName]');pn.onchange=function(){var p=partyFill(pn.value);if(p){var ph=f.querySelector('[name=partyPhone]');if(p.phone&&!ph.value)ph.value=p.phone}};
+  f.onsubmit=async function(e){e.preventDefault();var x=pickItem(it.value);if(!x){msg('Choose an item from the list.','err');return}var d={};new FormData(f).forEach(function(v,k){d[k]=v});d.itemId=x.id;d.type='ISSUE';delete d.itemText;var b=f.querySelector('button[type=submit]');b.disabled=true;
+    try{var r=await post('/txns',d);msg('Issued — No. '+r.txnNo+'.');var t=await call('/txns/'+r.id);printSlip(t.txn);again()}catch(er){fail(er);b.disabled=false}};
+  document.getElementById('dGo').onclick=function(){F.from=document.getElementById('dFrom').value;F.to=document.getElementById('dTo').value;F.q=document.getElementById('dQ').value;SCREENS.dist()};
+  document.getElementById('dCsv').onclick=function(){csv('distribution-register-'+today()+'.csv',[['Date','Entry No.','Item','Qty','Unit','Given to','Mobile','Village/Area','Purpose','Authorised by','Status']].concat(list.txns.map(function(x){return [x.txn_date,x.txn_no,x.item_name,x.qty,x.unit,x.party_name,x.party_phone,x.area,x.purpose,x.authorised_by,x.status]})))};
+  document.getElementById('dPrt').onclick=function(){printHtml('Distribution Register',(F.from||F.to?'<p>Period: '+D(F.from)+' to '+D(F.to)+'</p>':'')+tbl(['Date','No.','Item','>Qty','Given to','Mobile','Area','Purpose','Authorised by'],list.txns.filter(function(x){return x.status==='POSTED'}).map(function(x){return '<tr><td>'+D(x.txn_date)+'</td><td>'+E(x.txn_no)+'</td><td>'+E(x.item_name)+'</td><td class="n">'+N(x.qty)+' '+E(x.unit)+'</td><td>'+E(x.party_name||'')+'</td><td>'+E(x.party_phone||'')+'</td><td>'+E(x.area||'')+'</td><td>'+E(x.purpose||'')+'</td><td>'+E(x.authorised_by||'')+'</td></tr>'}))+'<div class="sig"><div>Store keeper</div><div>Treasurer</div><div>President / Admin</div></div>')};
+  bindTxnActions();
+};
+
+/* ---------- returns / damage / count ---------- */
+SCREENS.adjust=async function(){
+  var list=await call('/txns?limit=40&status=ALL&type=RETURN_OUT'),dm=await call('/txns?limit=40&status=ALL&type=DAMAGE'),ad=await call('/txns?limit=40&status=ALL&type=ADJUST_OUT');
+  var ai=await call('/txns?limit=40&status=ALL&type=ADJUST_IN');
+  var all=list.txns.concat(dm.txns,ad.txns,ai.txns).sort(function(a,b){return String(b.txn_date).localeCompare(String(a.txn_date))||b.id-a.id}).slice(0,60);
+  body().innerHTML=itemList(INV.items)+partyList()+
+  '<div class="inv-grid2"><div><h3>🗑 Damaged / expired / lost</h3><p class="sub">Reduces stock and keeps a record of why.</p><form id="fDam" class="inv-form" autocomplete="off">'+itemField()+field('Quantity','qty','',{type:'number',step:'0.001',min:'0.001',req:1})+field('Date','date',today(),{type:'date',req:1})+field('Reason','remarks','',{type:'textarea',full:1,req:1})+'<div class="full"><button class="inv-btn red" type="submit">Save damage entry</button></div></form></div>'+
+  '<div><h3>↩ Return to supplier</h3><p class="sub">Goods sent back to the supplier.</p><form id="fRet" class="inv-form" autocomplete="off">'+itemField()+field('Quantity','qty','',{type:'number',step:'0.001',min:'0.001',req:1})+field('Date','date',today(),{type:'date',req:1})+field('Supplier','partyName','',{list:'invParties',max:160})+field('Reference','referenceNo','',{max:120})+field('Reason','remarks','',{type:'textarea',full:1})+'<div class="full"><button class="inv-btn" type="submit">Save return</button></div></form></div></div>'+
+  '<h3>✅ Physical stock count</h3><p class="sub">Count the stock in the godown and type the counted quantity. The difference is posted automatically as a gain / loss entry.</p>'+
+  tbl(['Code','Item','>System stock','>Counted',''],INV.items.filter(function(x){return x.active}).map(function(x){return '<tr><td>'+E(x.code)+'</td><td>'+E(x.name)+'</td><td class="n">'+N(x.stock)+' '+E(x.unit)+'</td><td class="n"><input type="number" step="0.001" min="0" style="width:110px" data-c="'+x.id+'" placeholder="'+N(x.stock)+'"></td><td><button class="inv-btn sm" data-ap="'+x.id+'">Apply</button></td></tr>'}),{empty:'Add items first.'})+
+  '<h3>Recent adjustment entries</h3>'+txnRows(all,{empty:'No adjustments yet.'});
+  function wire(id,type){var f=document.getElementById(id);f.onsubmit=async function(e){e.preventDefault();var x=pickItem(f.querySelector('[name=itemText]').value);if(!x){msg('Choose an item from the list.','err');return}var d={};new FormData(f).forEach(function(v,k){d[k]=v});d.itemId=x.id;d.type=type;delete d.itemText;try{var r=await post('/txns',d);msg('Saved — No. '+r.txnNo+'.');again()}catch(er){fail(er)}}}
+  wire('fDam','DAMAGE');wire('fRet','RETURN_OUT');
+  var apH=async function(e){var b=e.target.closest('button[data-ap]');if(!b)return;var id=Number(b.getAttribute('data-ap')),inp=body().querySelector('input[data-c="'+id+'"]');if(!inp.value){msg('Type the counted quantity first.','err');return}
+    try{var r=await post('/count',{itemId:id,counted:inp.value});msg(r.difference===0?'Stock matches. No adjustment needed.':'Adjustment posted ('+(r.difference>0?'+':'')+r.difference+') — No. '+r.txnNo+'.');again()}catch(er){fail(er)}};
+  bindTxnActions();
+  var prev=INV._h;listen(async function(e){await prev(e);await apH(e)});
+};
+
+/* ---------- requisitions ---------- */
+function reqPill(s){var c={PENDING:'low',APPROVED:'ok',REJECTED:'out',RETURNED:'in',RECEIVED:'ok',CANCELLED:'off'}[s]||'off';return '<span class="inv-pill '+c+'">'+E(s)+'</span>'}
+function reqForm(x){
+  x=x||{};
+  modal(x.id?'✏ Edit requisition':'📝 New purchase requisition',itemList(INV.items)+'<div class="inv-form">'+field('Item name','itemName',x.item_name,{req:1,max:160,list:'invItems',full:1,ph:'Existing item or a new item'})+field('Quantity','qty',x.qty,{type:'number',step:'0.001',min:'0.001',req:1})+field('Unit','unit',x.unit||'Nos',{max:24})+field('Estimated rate (₹)','estRate',x.est_rate||'',{type:'number',step:'0.01',min:0})+field('Needed by','neededBy',x.needed_by?String(x.needed_by).slice(0,10):'',{type:'date'})+field('Why is it needed?','reason',x.reason,{type:'textarea',full:1,req:1})+'</div>',
+   async function(d,ov){var it=pickItem(d.itemName);if(it){d.itemId=it.id;d.itemName=it.name;if(!d.unit)d.unit=it.unit}if(x.id)await call('/requisitions/'+x.id,{method:'PUT',body:JSON.stringify(d)});else await post('/requisitions',d);ov.remove();msg(x.id?'Requisition updated and sent for approval.':'Requisition sent to Admin for approval.');again()},x.id?'Save & resubmit':'Send for approval');
+}
+SCREENS.req=async function(){
+  var d=await call('/requisitions'),rows=d.requisitions;
+  body().innerHTML='<div class="inv-row"><button class="inv-btn pri" id="rNew">📝 New requisition</button></div><p class="sub">Purchases need Admin approval. After approval, click “Receive stock” when the goods arrive — a purchase entry is created automatically.</p>'+
+  tbl(['No.','Item','>Qty','>Est. amount','Needed by','Status','Admin note',''],rows.map(function(x){return '<tr><td>'+E(x.req_no)+'<br><small>'+D(x.created_at)+'</small></td><td><b>'+E(x.item_name)+'</b><br><small>'+E(x.reason||'')+'</small></td><td class="n">'+N(x.qty)+' '+E(x.unit||'')+'</td><td class="n">'+M(x.est_amount)+'</td><td>'+D(x.needed_by)+'</td><td>'+reqPill(x.status)+'</td><td>'+E(x.admin_note||'')+'</td><td><div class="inv-acts">'+
+   (x.status==='PENDING'||x.status==='RETURNED'?'<button class="inv-btn sm" data-a="edit" data-id="'+x.id+'">Edit</button>':'')+(x.status==='APPROVED'?'<button class="inv-btn sm pri" data-a="recv" data-id="'+x.id+'">Receive stock</button>':'')+
+   (['PENDING','RETURNED','APPROVED'].indexOf(x.status)>-1?'<button class="inv-btn sm" data-a="cancel" data-id="'+x.id+'">Cancel</button>':'')+
+   (isAdmin()&&(x.status==='PENDING'||x.status==='RETURNED')?'<button class="inv-btn sm pri" data-a="ap" data-id="'+x.id+'">Approve</button><button class="inv-btn sm" data-a="rt" data-id="'+x.id+'">Send back</button><button class="inv-btn sm red" data-a="rj" data-id="'+x.id+'">Reject</button>':'')+
+   (isAdmin()&&x.status!=='RECEIVED'?'<button class="inv-btn sm red" data-a="del" data-id="'+x.id+'">Delete</button>':'')+'</div></td></tr>'}),{empty:'No requisitions yet.'});
+  document.getElementById('rNew').onclick=function(){reqForm()};
+  if(INV.reqItem){var it=INV.items.find(function(x){return x.id===INV.reqItem});INV.reqItem=null;if(it)reqForm({item_name:it.name,unit:it.unit,est_rate:it.purchase_rate,item_id:it.id})}
+  body().onclick=async function(e){
+    var b=e.target.closest('button[data-a]');if(!b)return;var id=Number(b.getAttribute('data-id')),a=b.getAttribute('data-a'),x=rows.find(function(r){return r.id===id});
+    try{
+      if(a==='edit')reqForm(x);
+      else if(a==='cancel'){if(!confirm('Cancel this requisition?'))return;await post('/requisitions/'+id+'/cancel');again()}
+      else if(a==='recv')modal('📥 Receive stock — '+E(x.req_no),'<div class="inv-form">'+field('Quantity received','qty',x.qty,{type:'number',step:'0.001',min:'0.001',req:1})+field('Actual rate (₹)','rate',x.est_rate,{type:'number',step:'0.01',min:0})+field('Date','date',today(),{type:'date',req:1})+field('Supplier','partyName','',{max:160})+field('Bill No.','referenceNo','',{max:120})+field('Payment mode','paymentMode','CASH',{type:'select',opts:['CASH','UPI','BANK_TRANSFER','CHEQUE','CREDIT']})+'</div>',async function(d,ov){var r=await post('/requisitions/'+id+'/receive',d);ov.remove();msg('Stock received — '+r.txnNo+'.');again()},'Add to stock');
+      else if(a==='ap'){await post('/requisitions/'+id+'/decision',{decision:'APPROVE'});msg('Approved.');again()}
+      else if(a==='rt'||a==='rj'){var n=prompt(a==='rt'?'Note for the Treasurer (what to change):':'Reason for rejection:');if(!n||!n.trim())return;await post('/requisitions/'+id+'/decision',{decision:a==='rt'?'RETURN':'REJECT',note:n.trim()});msg(a==='rt'?'Sent back to the Treasurer.':'Rejected.');again()}
+      else if(a==='del'){if(!confirm('Delete this requisition permanently?'))return;await call('/requisitions/'+id,{method:'DELETE'});again()}
+    }catch(er){fail(er)}
+  };
+};
+
+/* ---------- parties ---------- */
+function partyForm(x){
+  x=x||{};
+  modal(x.id?'✏ Edit':'➕ Add supplier / beneficiary','<div class="inv-form">'+field('Name','name',x.name,{req:1,max:160,full:1})+field('Type','type',x.party_type||'supplier',{type:'select',opts:[['supplier','Supplier'],['beneficiary','Beneficiary / Village / School'],['donor','Donor'],['buyer','Buyer'],['other','Other']]})+field('Mobile','phone',x.phone,{max:30})+field('Address','address',x.address,{type:'textarea',full:1,max:500})+field('Notes','notes',x.notes,{type:'textarea',full:1,max:1000})+'</div>',
+   async function(d,ov){if(x.id)await call('/parties/'+x.id,{method:'PUT',body:JSON.stringify(d)});else await post('/parties',d);ov.remove();await loadMeta(true);msg('Saved.');again()});
+}
+SCREENS.parties=async function(){
+  var d=await call('/parties'),rows=d.parties;
+  body().innerHTML='<div class="inv-row"><button class="inv-btn pri" id="pNew">➕ Add</button><button class="inv-btn" id="pCsv">⬇ CSV</button></div>'+tbl(['Name','Type','Mobile','Address','>Entries','Status',''],rows.map(function(x){return '<tr><td><b>'+E(x.name)+'</b></td><td>'+E(x.party_type)+'</td><td>'+E(x.phone||'')+'</td><td>'+E(x.address||'')+'</td><td class="n">'+x.txns+'</td><td>'+(x.active?'<span class="inv-pill ok">Active</span>':'<span class="inv-pill off">Inactive</span>')+'</td><td><div class="inv-acts"><button class="inv-btn sm" data-a="edit" data-id="'+x.id+'">Edit</button><button class="inv-btn sm" data-a="tog" data-id="'+x.id+'">'+(x.active?'Deactivate':'Activate')+'</button></div></td></tr>'}),{empty:'No suppliers or beneficiaries saved yet. They are also created when you type a new name — add them here to reuse their details.'});
+  document.getElementById('pNew').onclick=function(){partyForm()};
+  document.getElementById('pCsv').onclick=function(){csv('parties-'+today()+'.csv',[['Name','Type','Mobile','Address','Notes']].concat(rows.map(function(x){return [x.name,x.party_type,x.phone,x.address,x.notes]})))};
+  body().onclick=async function(e){var b=e.target.closest('button[data-a]');if(!b)return;var id=Number(b.getAttribute('data-id')),x=rows.find(function(r){return r.id===id});try{if(b.getAttribute('data-a')==='edit')partyForm(x);else{await post('/parties/'+id+'/toggle');await loadMeta(true);again()}}catch(er){fail(er)}};
+};
+
+/* ---------- reports ---------- */
+var REP={stock:['Stock statement',['code','name','category','unit','location','in_qty','out_qty','stock','min_stock','avg_rate','stock_value']],valuation:['Stock valuation',['code','name','category','unit','stock','avg_rate','stock_value']],lowstock:['Low / out of stock',['code','name','category','unit','stock','min_stock']],movement:['Stock movement (period)',['code','name','unit','opening','in_qty','out_qty','closing']],distribution:['Distribution report',['txn_date','txn_no','item','unit','qty','party_name','party_phone','area','purpose','authorised_by']],purchase:['Purchase / receipt report',['txn_date','txn_no','txn_type','item','unit','qty','rate','amount','party_name','reference_no']],sales:['Sales report',['txn_date','txn_no','item','unit','qty','rate','amount','party_name','reference_no','payment_mode']],category:['Category summary',['category','items','stock_value']]};
+var COLN={code:'Code',name:'Item',category:'Category',unit:'Unit',location:'Location',in_qty:'In',out_qty:'Out',stock:'Stock',min_stock:'Min',avg_rate:'Avg rate',stock_value:'Value',opening:'Opening',closing:'Closing',txn_date:'Date',txn_no:'No.',item:'Item',qty:'Qty',party_name:'Party',party_phone:'Mobile',area:'Area',purpose:'Purpose',authorised_by:'Authorised by',txn_type:'Type',rate:'Rate',amount:'Amount',reference_no:'Ref',payment_mode:'Mode',items:'Items'};
+var NUMC={in_qty:1,out_qty:1,stock:1,min_stock:1,avg_rate:1,stock_value:1,opening:1,closing:1,qty:1,rate:1,amount:1,items:1};
+var MONEYC={avg_rate:1,stock_value:1,rate:1,amount:1};
+SCREENS.reports=async function(){
+  var R=INV.rep;
+  body().innerHTML='<div class="inv-row"><select id="rK">'+Object.keys(REP).map(function(k){return '<option value="'+k+'"'+(k===R.kind?' selected':'')+'>'+E(REP[k][0])+'</option>'}).join('')+'</select><input type="date" id="rF" value="'+E(R.from)+'" title="From"><input type="date" id="rT" value="'+E(R.to)+'" title="To"><button class="inv-btn pri" id="rGo">Show report</button></div><div id="rOut"></div>';
+  async function run(){
+    R.kind=document.getElementById('rK').value;R.from=document.getElementById('rF').value;R.to=document.getElementById('rT').value;
+    var d=await call('/reports?kind='+R.kind+(R.from?'&from='+R.from:'')+(R.to?'&to='+R.to:'')),cols=REP[R.kind][1];
+    function cell(c,v){if(c==='txn_date')return D(v);if(MONEYC[c])return M(v);if(NUMC[c])return N(v);if(c==='txn_type')return E(TYPE_LABEL[v]||v);return E(v==null?'':v)}
+    var head=cols.map(function(c){return (NUMC[c]?'>':'')+COLN[c]});
+    var rows=d.rows.map(function(r){return '<tr>'+cols.map(function(c){return '<td'+(NUMC[c]?' class="n"':'')+'>'+cell(c,r[c])+'</td>'}).join('')+'</tr>'});
+    var tot='';if(cols.indexOf('stock_value')>-1)tot='<h3>Total value: '+M(d.rows.reduce(function(a,r){return a+Number(r.stock_value||0)},0))+'</h3>';if(cols.indexOf('amount')>-1)tot='<h3>Total amount: '+M(d.rows.reduce(function(a,r){return a+Number(r.amount||0)},0))+'</h3>';
+    document.getElementById('rOut').innerHTML='<div class="inv-row"><button class="inv-btn" id="rCsv">⬇ CSV</button><button class="inv-btn" id="rPrt">🖨 Print</button></div><h3>'+E(REP[R.kind][0])+'</h3>'+tbl(head,rows,{empty:'No data for this report.'})+tot;
+    document.getElementById('rCsv').onclick=function(){csv('inventory-'+R.kind+'-'+today()+'.csv',[cols.map(function(c){return COLN[c]})].concat(d.rows.map(function(r){return cols.map(function(c){return r[c]})})))};
+    document.getElementById('rPrt').onclick=function(){printHtml(REP[R.kind][0],(R.from||R.to?'<p>Period: '+D(R.from)+' to '+D(R.to)+'</p>':'')+tbl(head,rows)+tot+'<div class="sig"><div>Prepared by</div><div>Treasurer</div><div>President / Admin</div></div>')};
+  }
+  document.getElementById('rGo').onclick=function(){run().catch(fail)};
+  await run();
+};
+SCREENS.log=async function(){
+  var d=await call('/log');
+  body().innerHTML=tbl(['When','Who','Action','Details'],d.log.map(function(x){return '<tr><td>'+E(new Date(x.created_at).toLocaleString('en-IN'))+'</td><td>'+E(x.actor_role)+'</td><td>'+E(x.action)+'</td><td><small>'+E(JSON.stringify(x.details||{}).slice(0,200))+'</small></td></tr>'}),{empty:'No activity yet.'});
+};
+})();
+
+</script>
+<script id="nsf-approvals-ui">
+/* ===== NSF Admin Approval Module (Admin) + My Approval Requests (panels) ===== */
+(function(){
+'use strict';
+var MODS=[['treasurer','💼','Treasurer','खजांची · Finance & Inventory'],['secretary','📋','Secretary','महासचिव · Secretariat'],['education','🎓','Education','शिक्षा · Projects & Internships'],['coordinator','🧭','Coordinator','समन्वय · Attendance & Reports']];
+var ST=[['PENDING','⏳ Pending'],['RETURNED','↩ Sent back'],['APPROVED','✔ Approved'],['REJECTED','✖ Rejected'],['ALL','All']];
+var S={mod:'treasurer',status:'PENDING',q:'',sel:{},summary:null,list:[]};
+function E(v){return typeof esc==='function'?esc(v):String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function M(v){return '₹'+Number(v||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function D(d){if(!d)return '';var x=new Date(d);return isNaN(x)?'':x.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}
+function css(){
+  if(document.getElementById('apr-css'))return;var s=document.createElement('style');s.id='apr-css';
+  s.textContent='.apr{--ln:rgba(127,127,127,.32);--bx:rgba(127,127,127,.1)}.apr *{box-sizing:border-box}.apr h2{margin:4px 0}.apr .sub{opacity:.78;font-size:13px;margin:0 0 10px}'+
+  '.apr-top{display:flex;flex-direction:column;align-items:center;margin:8px 0 0}.apr-admin{border:2px solid #0b5944;background:linear-gradient(135deg,#0b5944,#16845e);color:#fff;border-radius:16px;padding:12px 26px;text-align:center;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,.18)}.apr-admin small{display:block;font-weight:600;opacity:.9}'+
+  '.apr-arrow{font-size:22px;line-height:1;margin:2px 0;opacity:.7;letter-spacing:6px}'+
+  '.apr-mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:4px 0 14px}.apr-mod{border:2px solid var(--ln);background:var(--bx);color:inherit;border-radius:16px;padding:14px;text-align:left;cursor:pointer;font:inherit;position:relative}'+
+  '.apr-mod.on{border-color:#0b5944;box-shadow:0 0 0 3px rgba(11,89,68,.25)}.apr-mod .ic{font-size:26px}.apr-mod b{display:block;font-size:16px;margin-top:2px}.apr-mod small{display:block;opacity:.75;font-size:11.5px}'+
+  '.apr-mod .n{position:absolute;top:10px;right:10px;min-width:30px;height:30px;border-radius:15px;background:#b45309;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 8px}.apr-mod .n.zero{background:#6b7280}'+
+  '.apr-mod .mini{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;font-weight:700}.apr-mod .mini span{border:1px solid var(--ln);border-radius:999px;padding:1px 8px}'+
+  '.apr-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.apr-row>*{min-width:0}.apr input[type=search],.apr input[type=text],.apr input[type=number],.apr textarea,.apr select{width:100%;border:1px solid var(--ln);border-radius:10px;padding:10px;font:inherit;background:rgba(255,255,255,.95);color:#111}.apr .apr-row input[type=search]{flex:1 1 200px;width:auto}'+
+  '.apr-pills{display:flex;gap:6px;flex-wrap:wrap}.apr-pills button{border:1px solid var(--ln);background:var(--bx);color:inherit;border-radius:999px;padding:7px 13px;font-weight:700;cursor:pointer;font:inherit;font-weight:700}.apr-pills button.on{background:#0b5944;color:#fff;border-color:#0b5944}'+
+  '.apr-btn{border:1px solid var(--ln);background:var(--bx);color:inherit;border-radius:10px;padding:8px 12px;font:inherit;font-weight:700;cursor:pointer}.apr-btn:hover{filter:brightness(1.1)}.apr-btn.ok{background:#0b5944;color:#fff;border-color:#0b5944}.apr-btn.red{background:#b91c1c;color:#fff;border-color:#b91c1c}.apr-btn.amber{background:#f2c14e;color:#2b1f05;border-color:#e0a82e}.apr-btn.sm{padding:5px 9px;font-size:12px;border-radius:8px}.apr-btn:disabled{opacity:.5;cursor:not-allowed}'+
+  '.apr-card{border:1px solid var(--ln);background:var(--bx);border-radius:14px;padding:12px;margin:10px 0;display:grid;grid-template-columns:auto 1fr;gap:10px}.apr-card.urgent{border-color:#dc2626}.apr-card .chk{padding-top:3px}.apr-card .chk input{width:18px;height:18px}'+
+  '.apr-card h4{margin:0 0 2px;font-size:15px;overflow-wrap:anywhere}.apr-card p{margin:2px 0;font-size:13px;opacity:.88;overflow-wrap:anywhere}.apr-meta{display:flex;gap:6px;flex-wrap:wrap;font-size:11.5px;margin:6px 0;align-items:center}'+
+  '.apr-pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;border:1px solid var(--ln)}.apr-pill.PENDING{background:#fef3c7;color:#78350f;border-color:#fcd34d}.apr-pill.APPROVED{background:#dcfce7;color:#14532d;border-color:#86efac}.apr-pill.REJECTED{background:#fee2e2;color:#7f1d1d;border-color:#fca5a5}.apr-pill.RETURNED{background:#dbeafe;color:#1e3a8a;border-color:#93c5fd}.apr-pill.CANCELLED{background:#e5e7eb;color:#374151}.apr-pill.k{background:rgba(127,127,127,.15)}.apr-pill.u{background:#fee2e2;color:#7f1d1d}'+
+  '.apr-note{margin:6px 0;padding:8px 10px;border-left:4px solid #3b82f6;background:rgba(59,130,246,.1);border-radius:6px;font-size:13px}.apr-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}'+
+  '.apr-bulk{position:sticky;bottom:8px;background:#0b5944;color:#fff;border-radius:14px;padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.3)}.apr-bulk .apr-btn{color:#111;background:#fff}'+
+  '.apr-msg{margin:8px 0;padding:10px 12px;border-radius:10px;font-weight:700}.apr-msg.ok{background:#dcfce7;color:#14532d}.apr-msg.err{background:#fee2e2;color:#7f1d1d}.apr-empty{border:1px dashed var(--ln);border-radius:14px;padding:22px;text-align:center;opacity:.8}'+
+  '.apr-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99990;display:flex;align-items:flex-start;justify-content:center;padding:14px;overflow:auto}.apr-box{background:#fff;color:#111;border-radius:16px;max-width:660px;width:100%;padding:18px;margin:auto}.apr-box label{display:block;font-weight:700;font-size:12.5px;margin:10px 0 4px;color:#111}.apr-box h3{margin:0 0 6px}'+
+  '.apr-kv{display:grid;grid-template-columns:150px 1fr;gap:4px 10px;font-size:13.5px;margin:8px 0}.apr-kv b{color:#444}.apr-kv span{overflow-wrap:anywhere}.apr-log{font-size:12px;margin:8px 0;padding-left:16px}'+
+  '@media(max-width:600px){.apr-kv{grid-template-columns:1fr}.apr-card{grid-template-columns:1fr}.apr-card .chk{display:none}.apr-mods{grid-template-columns:1fr 1fr}.apr-admin{padding:10px 16px}}';
+  document.head.appendChild(s);
+}
+function api2(path,opt){return api(path,opt)}
+function post(path,body){return api('/api/approvals'+path,{method:'POST',body:JSON.stringify(body||{})})}
+function msg(t,k){var m=document.getElementById('aprMsg');if(!m)return;m.innerHTML=t?'<div class="apr-msg '+(k||'ok')+'">'+E(t)+'</div>':'';if(t&&m.scrollIntoView)m.scrollIntoView({block:'nearest',behavior:'smooth'})}
+function save(name,mime,b64){var bin=atob(b64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);var b=new Blob([u],{type:mime||'application/octet-stream'}),url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download=name||'file';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500)}
+function saveText(name,text,mime){var b=new Blob(['﻿'+text],{type:(mime||'text/csv')+';charset=utf-8'}),url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500)}
+function csvCell(v){v=String(v==null?'':v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
+function modal(html){var o=document.createElement('div');o.className='apr-ov';o.innerHTML='<div class="apr-box apr">'+html+'</div>';document.body.appendChild(o);o.addEventListener('click',function(e){if(e.target===o||(e.target.getAttribute&&e.target.getAttribute('data-x')))o.remove()});return o}
+function fileToData(f){return new Promise(function(res,rej){if(!f)return res('');if(f.size>3*1024*1024)return rej(new Error('File is too large (max 3 MB).'));var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=function(){rej(new Error('Could not read the file.'))};r.readAsDataURL(f)})}
+
+async function downloadFor(id,viewOnly){
+  var d=await api('/api/approvals/'+id);var f=d.file,a=d.approval;
+  if(f&&f.type==='own'){var x=await api('/api/approvals/'+id+'/download');save(x.name,x.mime,String(x.data).split(',')[1]);return}
+  if(f&&f.type==='data-url'){var y=await api('/api/approvals/'+id+'/download');save(y.name,y.mime,String(y.data).split(',')[1]);return}
+  if(f&&f.type==='finance-bill'){var u=await api('/api/finance/attachments/'+encodeURIComponent(f.path));window.open(u.url,'_blank','noopener,noreferrer');return}
+  if(f&&f.type==='project'&&typeof downloadProjectFile==='function'){await downloadProjectFile(f.id);return}
+  var rows=[['Field','Value'],['Title',a.title],['Module',a.module],['Status',a.status],['Summary',a.summary],['Amount',a.amount==null?'':a.amount],['Submitted by',a.submitted_by],['Submitted on',a.created_at],['Admin note',a.admin_note]];
+  Object.keys(d.approval.details||{}).forEach(function(k){rows.push([k,d.approval.details[k]])});
+  saveText('approval-'+id+'.csv',rows.map(function(r){return r.map(csvCell).join(',')}).join('\r\n'))
+}
+function detailsCsv(a,d){var rows=[['Field','Value'],['Title',a.title],['Status',a.status],['Summary',a.summary],['Amount',a.amount==null?'':a.amount],['Admin note',a.admin_note||'']];Object.keys(d.approval.details||{}).forEach(function(k){rows.push([k,d.approval.details[k]])});return rows.map(function(r){return r.map(csvCell).join(',')}).join('\r\n')}
+
+async function showDetail(id,isAdmin){
+  var d=await api('/api/approvals/'+id),a=d.approval,det=a.details||{};
+  var kv=Object.keys(det).filter(function(k){return det[k]!==''&&det[k]!=null}).map(function(k){return '<b>'+E(k)+'</b><span>'+E(det[k])+'</span>'}).join('');
+  var o=modal('<h3>'+E(a.title)+'</h3><div class="apr-meta"><span class="apr-pill '+a.status+'">'+E(a.status)+'</span><span class="apr-pill k">'+E(a.kindLabel)+'</span>'+(a.priority==='urgent'?'<span class="apr-pill u">Urgent</span>':'')+'<span>'+E(D(a.created_at))+' · '+E(a.submitted_by||'')+'</span></div>'+
+    (a.summary?'<p style="white-space:pre-wrap">'+E(a.summary)+'</p>':'')+(a.amount!=null?'<p><b>Amount:</b> '+M(a.amount)+'</p>':'')+(kv?'<div class="apr-kv">'+kv+'</div>':'')+
+    (a.admin_note?'<div class="apr-note"><b>Admin note:</b> '+E(a.admin_note)+'</div>':'')+
+    (d.log.length?'<b>History</b><ul class="apr-log">'+d.log.map(function(l){return '<li>'+E(D(l.created_at))+' — <b>'+E(l.action)+'</b> ('+E(l.actor_role)+')'+(l.note?': '+E(l.note):'')+'</li>'}).join('')+'</ul>':'')+
+    '<div class="apr-acts"><button class="apr-btn" id="dDl">⬇ '+(d.file?'Download file':'Download details')+'</button>'+(d.file?'<button class="apr-btn" id="dCsv">⬇ Details (CSV)</button>':'')+'<button class="apr-btn" id="dPr">🖨 Print</button><button class="apr-btn" data-x="1">Close</button></div>');
+  o.querySelector('#dDl').onclick=function(){downloadFor(id).catch(function(e){alert(e.message)})};
+  var c=o.querySelector('#dCsv');if(c)c.onclick=function(){saveText('approval-'+id+'.csv',detailsCsv(a,d))};
+  o.querySelector('#dPr').onclick=function(){var w=window.open('','_blank');if(!w)return;w.document.write('<!doctype html><meta charset="utf-8"><title>Approval</title><body style="font-family:Arial;margin:24px"><h2>NISHA SEVA FOUNDATION — Approval request</h2><h3>'+E(a.title)+'</h3><p>Status: <b>'+E(a.status)+'</b> · Module: '+E(a.module)+' · '+E(D(a.created_at))+'</p><p style="white-space:pre-wrap">'+E(a.summary||'')+'</p>'+(a.amount!=null?'<p>Amount: <b>'+M(a.amount)+'</b></p>':'')+'<table border="1" cellpadding="6" style="border-collapse:collapse;width:100%">'+Object.keys(det).filter(function(k){return det[k]!==''&&det[k]!=null}).map(function(k){return '<tr><td><b>'+E(k)+'</b></td><td>'+E(det[k])+'</td></tr>'}).join('')+'</table>'+(a.admin_note?'<p>Admin note: '+E(a.admin_note)+'</p>':'')+'<script>onload=function(){print()}<\/script>');w.document.close()};
+}
+
+/* ---------------- ADMIN ---------------- */
+window.renderAdminApprovals=async function(){
+  css();var c=document.getElementById('content');if(!c)return;
+  c.innerHTML='<div class="apr"><h2>🗂 Admin Approval Module</h2><p class="sub">सभी panels की approval requests यहाँ आती हैं · Every panel’s requests arrive here. Open a box, then approve, send back, reject, edit, download or delete.</p>'+
+    '<div class="apr-top"><div class="apr-admin">🛡 Master Admin<small>Approval Module</small></div><div class="apr-arrow">⇅ ⇅ ⇅ ⇅</div></div>'+
+    '<div class="apr-mods" id="aprMods"></div><div id="aprMsg"></div><div id="aprBody"></div></div>';
+  await load(true);
+};
+async function load(refresh){
+  try{
+    var r=await Promise.all([api('/api/approvals/summary'+(refresh?'?refresh=1':'')),api('/api/approvals?module='+S.mod+(S.status!=='ALL'?'&status='+S.status:'')+(S.q?'&q='+encodeURIComponent(S.q):''))]);
+    S.summary=r[0].summary;S.list=r[1].approvals;S.sel={};drawMods();drawList();
+  }catch(e){var b=document.getElementById('aprBody');if(b)b.innerHTML='<div class="apr-msg err">'+E(e.message||e)+'</div>'}
+}
+function drawMods(){
+  var h='';MODS.forEach(function(m){var s=S.summary[m[0]]||{},p=s.PENDING||0;
+    h+='<button type="button" class="apr-mod'+(S.mod===m[0]?' on':'')+'" data-m="'+m[0]+'"><span class="n'+(p?'':' zero')+'">'+p+'</span><span class="ic">'+m[1]+'</span><b>'+m[2]+'</b><small>'+m[3]+'</small><div class="mini"><span>↩ '+(s.RETURNED||0)+'</span><span>✔ '+(s.APPROVED||0)+'</span><span>✖ '+(s.REJECTED||0)+'</span></div></button>'});
+  var el=document.getElementById('aprMods');el.innerHTML=h;
+  el.onclick=function(e){var b=e.target.closest('[data-m]');if(!b)return;S.mod=b.getAttribute('data-m');S.q='';load(false)};
+}
+function card(a){
+  var det=a.linked;
+  return '<div class="apr-card'+(a.priority==='urgent'?' urgent':'')+'"><div class="chk">'+(a.status==='PENDING'||a.status==='RETURNED'?'<input type="checkbox" data-s="'+a.id+'"'+(S.sel[a.id]?' checked':'')+' aria-label="Select">':'')+'</div><div><h4>'+E(a.title)+'</h4>'+(a.summary?'<p>'+E(a.summary)+'</p>':'')+
+   '<div class="apr-meta"><span class="apr-pill '+a.status+'">'+E(a.status==='RETURNED'?'SENT BACK':a.status)+'</span><span class="apr-pill k">'+E(a.kindLabel)+'</span>'+(a.priority==='urgent'?'<span class="apr-pill u">Urgent</span>':'')+(a.amount!=null?'<b>'+M(a.amount)+'</b>':'')+'<span>'+E(D(a.created_at))+(a.submitted_by?' · '+E(a.submitted_by):'')+'</span>'+(a.has_file?'<span title="Has attachment">📎</span>':'')+'</div>'+
+   (a.admin_note&&a.status!=='PENDING'?'<div class="apr-note">'+E(a.admin_note)+'</div>':'')+
+   '<div class="apr-acts"><button class="apr-btn sm" data-a="view" data-id="'+a.id+'">👁 View</button>'+
+   (a.status==='PENDING'||a.status==='RETURNED'?'<button class="apr-btn sm ok" data-a="approve" data-id="'+a.id+'">✔ Approve</button><button class="apr-btn sm amber" data-a="return" data-id="'+a.id+'">↩ Send back</button><button class="apr-btn sm red" data-a="reject" data-id="'+a.id+'">✖ Reject</button>':'')+
+   (!det&&(a.status==='APPROVED'||a.status==='REJECTED'||a.status==='CANCELLED')?'<button class="apr-btn sm" data-a="reopen" data-id="'+a.id+'">⟲ Reopen</button>':'')+
+   '<button class="apr-btn sm" data-a="edit" data-id="'+a.id+'">✏ Edit</button><button class="apr-btn sm" data-a="dl" data-id="'+a.id+'">⬇ Download</button>'+
+   (det&&a.tab?'<button class="apr-btn sm" data-a="open" data-tab="'+a.tab+'">↗ Open module</button>':'')+
+   '<button class="apr-btn sm red" data-a="del" data-id="'+a.id+'">🗑 Delete</button></div></div></div>';
+}
+function drawList(){
+  var b=document.getElementById('aprBody');
+  var mod=MODS.filter(function(m){return m[0]===S.mod})[0];
+  b.innerHTML='<h3 style="margin:6px 0">'+mod[1]+' '+mod[2]+' — requests</h3><div class="apr-pills" id="aprSt">'+ST.map(function(s){var n=s[0]==='ALL'?null:((S.summary[S.mod]||{})[s[0]]||0);return '<button type="button" data-st="'+s[0]+'" class="'+(S.status===s[0]?'on':'')+'">'+s[1]+(n!=null?' ('+n+')':'')+'</button>'}).join('')+'</div>'+
+   '<div class="apr-row"><input type="search" id="aprQ" placeholder="🔍 Search title / person" value="'+E(S.q)+'"><button class="apr-btn" id="aprRef">⟳ Refresh</button><button class="apr-btn" id="aprAll">☑ Select all</button><button class="apr-btn" id="aprCsv">⬇ List CSV</button></div>'+
+   (S.list.length?S.list.map(card).join(''):'<div class="apr-empty">'+(S.status==='PENDING'?'🎉 Nothing is waiting in this box.':'No requests found.')+'</div>')+'<div id="aprBulk"></div>';
+  document.getElementById('aprSt').onclick=function(e){var x=e.target.closest('[data-st]');if(!x)return;S.status=x.getAttribute('data-st');load(false)};
+  var q=document.getElementById('aprQ'),t;q.oninput=function(){clearTimeout(t);t=setTimeout(function(){S.q=q.value;load(false)},400)};
+  document.getElementById('aprRef').onclick=function(){load(true)};
+  document.getElementById('aprAll').onclick=function(){var all=S.list.filter(function(a){return a.status==='PENDING'||a.status==='RETURNED'});var on=all.some(function(a){return !S.sel[a.id]});S.sel={};if(on)all.forEach(function(a){S.sel[a.id]=1});drawList()};
+  document.getElementById('aprCsv').onclick=function(){saveText('approvals-'+S.mod+'.csv',[['Title','Kind','Status','Amount','Submitted by','Date','Admin note']].concat(S.list.map(function(a){return [a.title,a.kindLabel,a.status,a.amount==null?'':a.amount,a.submitted_by||'',a.created_at,a.admin_note||'']})).map(function(r){return r.map(csvCell).join(',')}).join('\r\n'))};
+  b.onchange=function(e){var x=e.target;if(x.getAttribute&&x.getAttribute('data-s')){if(x.checked)S.sel[x.getAttribute('data-s')]=1;else delete S.sel[x.getAttribute('data-s')];bulkBar()}};
+  b.onclick=onClick;bulkBar();
+}
+function bulkBar(){
+  var n=Object.keys(S.sel).length,el=document.getElementById('aprBulk');if(!el)return;
+  el.innerHTML=n?'<div class="apr-bulk"><b>'+n+' selected</b><button class="apr-btn" data-b="approve">✔ Approve all</button><button class="apr-btn" data-b="return">↩ Send back</button><button class="apr-btn" data-b="reject">✖ Reject</button><button class="apr-btn" data-b="clear">Clear</button></div>':'';
+}
+function noteDialog(title,label,required,go,okLabel){
+  var o=modal('<h3>'+E(title)+'</h3><label>'+E(label)+(required?' *':'')+'</label><textarea id="nt" rows="4" maxlength="1000" placeholder="Write a short note…"></textarea><div id="ne"></div><div class="apr-acts" style="margin-top:12px"><button class="apr-btn ok" id="go">'+E(okLabel||'Confirm')+'</button><button class="apr-btn" data-x="1">Cancel</button></div>');
+  o.querySelector('#go').onclick=async function(){var v=o.querySelector('#nt').value.trim();if(required&&v.length<3){o.querySelector('#ne').innerHTML='<div class="apr-msg err">Please write a short note.</div>';return}this.disabled=true;try{await go(v);o.remove()}catch(e){o.querySelector('#ne').innerHTML='<div class="apr-msg err">'+E(e.message||e)+'</div>';this.disabled=false}};
+}
+async function act(id,action,note){return post('/'+id+'/action',{action:action,note:note||''})}
+async function onClick(e){
+  var bb=e.target.closest('[data-b]');
+  if(bb){var k=bb.getAttribute('data-b'),ids=Object.keys(S.sel).map(Number);if(k==='clear'){S.sel={};drawList();return}
+    var run=async function(note){var r=await post('/bulk',{ids:ids,action:k,note:note});msg(r.done+' request(s) '+(k==='approve'?'approved':k==='reject'?'rejected':'sent back')+(r.failed.length?'. '+r.failed.length+' failed: '+r.failed.map(function(f){return f.error}).join(' | '):'.'),r.failed.length?'err':'ok');await load(true)};
+    if(k==='approve'){if(confirm('Approve '+ids.length+' request(s)?'))run('').catch(function(er){msg(er.message,'err')})}
+    else noteDialog(k==='reject'?'Reject '+ids.length+' request(s)':'Send back '+ids.length+' request(s)','Note for the panel',true,run,k==='reject'?'Reject':'Send back');
+    return}
+  var b=e.target.closest('button[data-a]');if(!b)return;var a=b.getAttribute('data-a'),id=Number(b.getAttribute('data-id')),it=S.list.filter(function(x){return x.id===id})[0];
+  try{
+    if(a==='view')await showDetail(id,true);
+    else if(a==='open'){current=b.getAttribute('data-tab');render()}
+    else if(a==='dl')await downloadFor(id);
+    else if(a==='approve'){if(!confirm('Approve “'+it.title+'”?'))return;await act(id,'approve');msg('Approved.');await load(true)}
+    else if(a==='reject')noteDialog('Reject request','Reason (the panel will see this)',true,async function(n){await act(id,'reject',n);msg('Rejected.');await load(true)},'Reject');
+    else if(a==='return')noteDialog('Send back to '+S.mod+' panel','What should they correct?',true,async function(n){await act(id,'return',n);msg('Sent back to the '+S.mod+' panel.');await load(true)},'Send back');
+    else if(a==='reopen'){await act(id,'reopen');msg('Reopened.');await load(true)}
+    else if(a==='del'){if(!confirm(it.linked?'Remove this from the approval list? The original record is kept.':'Delete this request permanently?'))return;await api('/api/approvals/'+id,{method:'DELETE'});msg(it.linked?'Removed from the list (original record kept).':'Deleted.');await load(true)}
+    else if(a==='edit'){
+      var o=modal('<h3>✏ Edit request</h3>'+(it.linked?'<p class="sub" style="color:#444">This changes the title, note and priority shown in the approval list. The original record is not changed.</p>':'')+'<label>Title</label><input type="text" id="et" maxlength="300" value="'+E(it.title)+'"><label>Description</label><textarea id="es" rows="4" maxlength="4000">'+E(it.summary||'')+'</textarea><label>Amount (₹)</label><input type="number" id="ea" step="0.01" min="0" value="'+(it.amount==null?'':it.amount)+'"><label>Priority</label><select id="ep"><option value="normal">Normal</option><option value="urgent"'+(it.priority==='urgent'?' selected':'')+'>Urgent</option></select><label>Admin note (optional)</label><textarea id="en" rows="2" maxlength="1000">'+E(it.admin_note||'')+'</textarea><div id="ee"></div><div class="apr-acts" style="margin-top:12px"><button class="apr-btn ok" id="eg">Save</button><button class="apr-btn" data-x="1">Cancel</button></div>');
+      o.querySelector('#eg').onclick=async function(){this.disabled=true;try{await api('/api/approvals/'+id,{method:'PUT',body:JSON.stringify({title:o.querySelector('#et').value,summary:o.querySelector('#es').value,amount:o.querySelector('#ea').value,priority:o.querySelector('#ep').value,note:o.querySelector('#en').value})});o.remove();msg('Saved.');await load(false)}catch(er){o.querySelector('#ee').innerHTML='<div class="apr-msg err">'+E(er.message)+'</div>';this.disabled=false}};
+    }
+  }catch(er){msg(er.message||String(er),'err')}
+}
+
+/* ---------------- PANEL: My Approval Requests ---------------- */
+var P={status:'ALL'};
+window.renderApprovalsMine=async function(){
+  css();var c=document.getElementById('content');if(!c)return;
+  c.innerHTML='<div class="apr"><h2>📨 My Approval Requests</h2><p class="sub">Admin की मंज़ूरी के लिए request भेजें और उसका जवाब यहाँ देखें। Admin अगर वापस भेजे, तो सुधार कर फिर से भेजें।</p><div id="aprMsg"></div><div id="aprBody">Loading…</div></div>';
+  await mine();
+};
+async function mine(){
+  var b=document.getElementById('aprBody');
+  try{
+    var r=await api('/api/approvals/mine'),list=r.approvals,cn=r.counts||{};
+    var shown=list.filter(function(a){return P.status==='ALL'||a.status===P.status});
+    b.innerHTML='<div class="apr-row"><button class="apr-btn ok" id="mNew">➕ New request to Admin</button><button class="apr-btn" id="mRef">⟳ Refresh</button></div>'+
+     (cn.RETURNED?'<div class="apr-msg err" style="background:#dbeafe;color:#1e3a8a">↩ '+cn.RETURNED+' request(s) were sent back by Admin — please check the note and fix.</div>':'')+
+     '<div class="apr-pills" id="mSt">'+ST.map(function(s){return '<button type="button" data-st="'+s[0]+'" class="'+(P.status===s[0]?'on':'')+'">'+s[1]+(s[0]!=='ALL'?' ('+(cn[s[0]]||0)+')':'')+'</button>'}).join('')+'</div>'+
+     (shown.length?shown.map(function(a){return '<div class="apr-card" style="grid-template-columns:1fr"><div><h4>'+E(a.title)+'</h4>'+(a.summary?'<p>'+E(a.summary)+'</p>':'')+'<div class="apr-meta"><span class="apr-pill '+a.status+'">'+E(a.status==='RETURNED'?'SENT BACK':a.status)+'</span><span class="apr-pill k">'+E(a.kindLabel)+'</span>'+(a.amount!=null?'<b>'+M(a.amount)+'</b>':'')+'<span>'+E(D(a.created_at))+'</span></div>'+
+        (a.admin_note?'<div class="apr-note"><b>Admin:</b> '+E(a.admin_note)+'</div>':'')+
+        '<div class="apr-acts"><button class="apr-btn sm" data-a="view" data-id="'+a.id+'">👁 View</button>'+(a.has_file?'<button class="apr-btn sm" data-a="dl" data-id="'+a.id+'">⬇ File</button>':'')+
+        (!a.linked&&(a.status==='RETURNED'||a.status==='REJECTED'||a.status==='PENDING')?'<button class="apr-btn sm amber" data-a="fix" data-id="'+a.id+'">✏ '+(a.status==='PENDING'?'Edit':'Fix & resubmit')+'</button>':'')+
+        (!a.linked&&(a.status==='PENDING'||a.status==='RETURNED')?'<button class="apr-btn sm red" data-a="cancel" data-id="'+a.id+'">Cancel request</button>':'')+
+        (a.linked&&a.status==='RETURNED'&&a.tab?'<button class="apr-btn sm amber" data-a="open" data-tab="'+a.tab+'">↗ Open to fix</button>':'')+'</div></div></div>'}).join(''):'<div class="apr-empty">No requests here yet.</div>');
+    document.getElementById('mRef').onclick=mine;
+    document.getElementById('mSt').onclick=function(e){var x=e.target.closest('[data-st]');if(!x)return;P.status=x.getAttribute('data-st');mine()};
+    document.getElementById('mNew').onclick=function(){form()};
+    b.onclick=async function(e){var x=e.target.closest('button[data-a]');if(!x)return;var a=x.getAttribute('data-a'),id=Number(x.getAttribute('data-id')),it=list.filter(function(z){return z.id===id})[0];
+      try{if(a==='view')await showDetail(id,false);else if(a==='dl')await downloadFor(id);else if(a==='fix')form(it);else if(a==='open'){current=x.getAttribute('data-tab');render()}
+        else if(a==='cancel'){if(!confirm('Cancel this request?'))return;await post('/'+id+'/cancel');msg('Cancelled.');mine()}}catch(er){msg(er.message||String(er),'err')}};
+  }catch(e){b.innerHTML='<div class="apr-msg err">'+E(e.message||e)+'</div>'}
+}
+function form(it){
+  it=it||null;
+  var o=modal('<h3>'+(it?'✏ Fix & resubmit':'➕ New request to Admin')+'</h3>'+(it&&it.admin_note?'<div class="apr-note"><b>Admin:</b> '+E(it.admin_note)+'</div>':'')+'<label>Title *</label><input type="text" id="ft" maxlength="200" value="'+E(it?it.title:'')+'" placeholder="e.g. Camp budget approval"><label>What needs approval? *</label><textarea id="fs" rows="5" maxlength="4000">'+E(it?it.summary:'')+'</textarea><label>Amount (₹, optional)</label><input type="number" id="fa" step="0.01" min="0" value="'+(it&&it.amount!=null?it.amount:'')+'"><label>Priority</label><select id="fp"><option value="normal">Normal</option><option value="urgent">Urgent</option></select><label>Attach a file (PDF / image / Word / Excel, max 3 MB)</label><input type="file" id="ff" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv"><div id="fe"></div><div class="apr-acts" style="margin-top:12px"><button class="apr-btn ok" id="fg">'+(it?'Resubmit':'Send to Admin')+'</button><button class="apr-btn" data-x="1">Cancel</button></div>');
+  o.querySelector('#fg').onclick=async function(){var btn=this;btn.disabled=true;try{var f=o.querySelector('#ff').files[0],data=await fileToData(f);
+    var body={title:o.querySelector('#ft').value,summary:o.querySelector('#fs').value,amount:o.querySelector('#fa').value,priority:o.querySelector('#fp').value,fileName:f?f.name:'',fileData:data};
+    if(it)await api('/api/approvals/'+it.id+'/resubmit',{method:'PUT',body:JSON.stringify(body)});else await post('',body);
+    o.remove();msg(it?'Sent to Admin again.':'Sent to Admin for approval.');mine()}catch(er){o.querySelector('#fe').innerHTML='<div class="apr-msg err">'+E(er.message||er)+'</div>';btn.disabled=false}};
+}
+})();
+
+</script>
 </body>
 </html>
 
@@ -6808,14 +7438,14 @@ nsfStudioExtras=function(){_nsfStudioExtrasV2();nsfRenderBulkPicker();};
 <style id="nsf-admin-themes">
 html[data-adm-theme="midnight"]{--a-bg:#0a1020;--a-h1:#0b1530;--a-h2:#14264d;--a-htxt:#eaf1ff;--a-acc:#5aa9ff;--a-s1:#0d1630;--a-s2:#111d3d;--a-stxt:#b9c8e6;--a-a1:#1d3568;--a-a2:#14264d;--a-atxt:#cfe3ff;--a-line:#2a3d66;--a-p1:#0f1a36;--a-p2:#0a1226;--a-item:#16264a;--a-txt:#e6edfb;--a-head:#9fc8ff;--a-muted:#93a6c9;--a-inbg:#0a1226;--a-b1:#3b82f6;--a-b2:#60a5fa;--a-btxt:#06122b;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
 html[data-adm-theme="emerald"]{--a-bg:#06140f;--a-h1:#07261c;--a-h2:#0c3b2c;--a-htxt:#e8f8f1;--a-acc:#34d399;--a-s1:#08231a;--a-s2:#0b2f23;--a-stxt:#b6dccd;--a-a1:#14503b;--a-a2:#0e3a2b;--a-atxt:#c9f5e1;--a-line:#1e5440;--a-p1:#0b2a20;--a-p2:#071c15;--a-item:#103a2c;--a-txt:#e4f5ee;--a-head:#8ff0c4;--a-muted:#8fb8a8;--a-inbg:#071c15;--a-b1:#10b981;--a-b2:#34d399;--a-btxt:#04170f;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
-html[data-adm-theme="purple"]{--a-bg:#120a22;--a-h1:#1a0f35;--a-h2:#2a1a58;--a-htxt:#f2ecff;--a-acc:#c4a1ff;--a-s1:#1a0f33;--a-s2:#22154a;--a-stxt:#d5c6f2;--a-a1:#3b2a78;--a-a2:#2a1a58;--a-atxt:#ebdcff;--a-line:#3d2c6b;--a-p1:#1d1238;--a-p2:#150c2b;--a-item:#281a4f;--a-txt:#efe8fb;--a-head:#d9c2ff;--a-muted:#a898c9;--a-inbg:#150c2b;--a-b1:#8b5cf6;--a-b2:#c084fc;--a-btxt:#14082b;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
+html[data-adm-theme="purple"]{--a-bg:#120a22;--a-h1:#1a0f35;--a-h2:#2a1a58;--a-htxt:#f2ecff;--a-acc:#c4a1ff;--a-s1:#1a0f33;--a-s2:#22154a;--a-stxt:#d5c6f2;--a-a1:#3b2a78;--a-a2:#2a1a58;--a-atxt:#ebdcff;--a-line:#3d2c6b;--a-p1:#1d1238;--a-p2:#150c2b;--a-item:#281a4f;--a-txt:#efe8fb;--a-head:#d9c2ff;--a-muted:#a898c9;--a-inbg:#150c2b;--a-b1:#6543b4;--a-b2:#8c60b8;--a-btxt:#ffffff;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
 html[data-adm-theme="graphite"]{--a-bg:#121316;--a-h1:#1c1e22;--a-h2:#2a2d33;--a-htxt:#f1f3f6;--a-acc:#f5c044;--a-s1:#1a1c20;--a-s2:#22252a;--a-stxt:#c7ccd4;--a-a1:#34383f;--a-a2:#2a2d33;--a-atxt:#f7d98a;--a-line:#3a3e46;--a-p1:#1d2024;--a-p2:#16181b;--a-item:#272a30;--a-txt:#eceff3;--a-head:#f5d27a;--a-muted:#9aa1ab;--a-inbg:#16181b;--a-b1:#f5c044;--a-b2:#ffd878;--a-btxt:#18150a;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
-html[data-adm-theme="clean"]{--a-bg:#f3f6fb;--a-h1:#ffffff;--a-h2:#eef3fb;--a-htxt:#12263f;--a-acc:#2563eb;--a-s1:#ffffff;--a-s2:#f6f9fe;--a-stxt:#34465f;--a-a1:#e3edff;--a-a2:#d6e5ff;--a-atxt:#174bb8;--a-line:#d7e0ee;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#f5f8fd;--a-txt:#1b2a3f;--a-head:#12418f;--a-muted:#5f7189;--a-inbg:#ffffff;--a-b1:#2563eb;--a-b2:#3b82f6;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
-html[data-adm-theme="ivory"]{--a-bg:#faf6ec;--a-h1:#fffaf0;--a-h2:#f6ecd6;--a-htxt:#3a2e12;--a-acc:#b8862e;--a-s1:#fffaf0;--a-s2:#f8f0dc;--a-stxt:#5a4a2c;--a-a1:#f0e1b8;--a-a2:#e8d49c;--a-atxt:#6b4a0c;--a-line:#e3d5b5;--a-p1:#fffdf7;--a-p2:#fffdf7;--a-item:#fbf4e2;--a-txt:#2d2616;--a-head:#7a5410;--a-muted:#7d6b47;--a-inbg:#ffffff;--a-b1:#b8862e;--a-b2:#d9a847;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
-html[data-adm-theme="forest"]{--a-bg:#f1f7f3;--a-h1:#ffffff;--a-h2:#e7f3ec;--a-htxt:#14291f;--a-acc:#0f7a57;--a-s1:#ffffff;--a-s2:#f1f9f4;--a-stxt:#2a4a3c;--a-a1:#d3eedf;--a-a2:#c2e6d3;--a-atxt:#075d41;--a-line:#cfe3d8;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#f2faf5;--a-txt:#14291f;--a-head:#0a5c41;--a-muted:#5b7a6b;--a-inbg:#ffffff;--a-b1:#0f7a57;--a-b2:#16a37a;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
-html[data-adm-theme="rose"]{--a-bg:#fdf3f6;--a-h1:#ffffff;--a-h2:#fde7ee;--a-htxt:#3a1220;--a-acc:#d6336c;--a-s1:#ffffff;--a-s2:#fef1f5;--a-stxt:#5a2a3b;--a-a1:#fbd5e1;--a-a2:#f8c4d4;--a-atxt:#9a1b47;--a-line:#f1d0db;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#fdf1f5;--a-txt:#2e1520;--a-head:#a01e4b;--a-muted:#8a6070;--a-inbg:#ffffff;--a-b1:#d6336c;--a-b2:#f06595;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
-html[data-adm-theme="ocean"]{--a-bg:#eef7fa;--a-h1:#ffffff;--a-h2:#dff1f7;--a-htxt:#10262f;--a-acc:#0a8aa8;--a-s1:#ffffff;--a-s2:#ecf8fb;--a-stxt:#1f4654;--a-a1:#c9ebf4;--a-a2:#b6e2ee;--a-atxt:#066079;--a-line:#c8e2ea;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#eef8fb;--a-txt:#10262f;--a-head:#05647f;--a-muted:#547a88;--a-inbg:#ffffff;--a-b1:#0a8aa8;--a-b2:#25b3d1;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
-html[data-adm-theme="saffron"]{--a-bg:#fff6ea;--a-h1:#ffffff;--a-h2:#ffe9cc;--a-htxt:#3a210a;--a-acc:#e8800c;--a-s1:#ffffff;--a-s2:#fff1de;--a-stxt:#5c3b12;--a-a1:#ffd9a8;--a-a2:#ffc983;--a-atxt:#8a4a00;--a-line:#f2d9b5;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#fff3e3;--a-txt:#2e1d0a;--a-head:#9a5200;--a-muted:#8a6c46;--a-inbg:#ffffff;--a-b1:#e8800c;--a-b2:#ffa133;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="clean"]{--a-bg:#f3f6fb;--a-h1:#ffffff;--a-h2:#eef3fb;--a-htxt:#12263f;--a-acc:#2563eb;--a-s1:#ffffff;--a-s2:#f6f9fe;--a-stxt:#34465f;--a-a1:#e3edff;--a-a2:#d6e5ff;--a-atxt:#174bb8;--a-line:#d7e0ee;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#f5f8fd;--a-txt:#1b2a3f;--a-head:#12418f;--a-muted:#5f7189;--a-inbg:#ffffff;--a-b1:#2157cf;--a-b2:#3472d8;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="ivory"]{--a-bg:#faf6ec;--a-h1:#fffaf0;--a-h2:#f6ecd6;--a-htxt:#3a2e12;--a-acc:#b8862e;--a-s1:#fffaf0;--a-s2:#f8f0dc;--a-stxt:#5a4a2c;--a-a1:#f0e1b8;--a-a2:#e8d49c;--a-atxt:#6b4a0c;--a-line:#e3d5b5;--a-p1:#fffdf7;--a-p2:#fffdf7;--a-item:#fbf4e2;--a-txt:#2d2616;--a-head:#7a5410;--a-muted:#7d6b47;--a-inbg:#ffffff;--a-b1:#b8862e;--a-b2:#d9a847;--a-btxt:#101010;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="forest"]{--a-bg:#f1f7f3;--a-h1:#ffffff;--a-h2:#e7f3ec;--a-htxt:#14291f;--a-acc:#0f7a57;--a-s1:#ffffff;--a-s2:#f1f9f4;--a-stxt:#2a4a3c;--a-a1:#d3eedf;--a-a2:#c2e6d3;--a-atxt:#075d41;--a-line:#cfe3d8;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#f2faf5;--a-txt:#14291f;--a-head:#0a5c41;--a-muted:#597768;--a-inbg:#ffffff;--a-b1:#0c6045;--a-b2:#118160;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="rose"]{--a-bg:#fdf3f6;--a-h1:#ffffff;--a-h2:#fde7ee;--a-htxt:#3a1220;--a-acc:#d6336c;--a-s1:#ffffff;--a-s2:#fef1f5;--a-stxt:#5a2a3b;--a-a1:#fbd5e1;--a-a2:#f8c4d4;--a-atxt:#9a1b47;--a-line:#f1d0db;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#fdf1f5;--a-txt:#2e1520;--a-head:#a01e4b;--a-muted:#8a6070;--a-inbg:#ffffff;--a-b1:#a32752;--a-b2:#b64d71;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="ocean"]{--a-bg:#eef7fa;--a-h1:#ffffff;--a-h2:#dff1f7;--a-htxt:#10262f;--a-acc:#0a8aa8;--a-s1:#ffffff;--a-s2:#ecf8fb;--a-stxt:#1f4654;--a-a1:#c9ebf4;--a-a2:#b6e2ee;--a-atxt:#066079;--a-line:#c8e2ea;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#eef8fb;--a-txt:#10262f;--a-head:#05647f;--a-muted:#507481;--a-inbg:#ffffff;--a-b1:#0a8aa8;--a-b2:#25b3d1;--a-btxt:#101010;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="saffron"]{--a-bg:#fff6ea;--a-h1:#ffffff;--a-h2:#ffe9cc;--a-htxt:#3a210a;--a-acc:#e8800c;--a-s1:#ffffff;--a-s2:#fff1de;--a-stxt:#5c3b12;--a-a1:#ffd9a8;--a-a2:#ffc983;--a-atxt:#874800;--a-line:#f2d9b5;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#fff3e3;--a-txt:#2e1d0a;--a-head:#9a5200;--a-muted:#876944;--a-inbg:#ffffff;--a-b1:#e8800c;--a-b2:#ffa133;--a-btxt:#101010;--a-sw:rgba(0,0,0,.05);color-scheme:light}
 html[data-adm-theme="contrast"]{--a-bg:#000000;--a-h1:#000000;--a-h2:#000000;--a-htxt:#ffffff;--a-acc:#ffd400;--a-s1:#000000;--a-s2:#000000;--a-stxt:#ffffff;--a-a1:#ffd400;--a-a2:#ffd400;--a-atxt:#000000;--a-line:#ffffff;--a-p1:#000000;--a-p2:#000000;--a-item:#111111;--a-txt:#ffffff;--a-head:#ffd400;--a-muted:#e6e6e6;--a-inbg:#000000;--a-b1:#ffd400;--a-b2:#ffd400;--a-btxt:#000000;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
 
 html[data-adm-theme] body{background:var(--a-bg)!important;color:var(--a-txt)}
@@ -6875,12 +7505,42 @@ html[data-adm-font="small"] #content{zoom:.92}
 .nsf-ss-grid button{min-height:52px;text-align:left;padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:700}
 .nsf-ss-row-l{margin-top:12px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
 @media(max-width:600px){.nsf-ss-themes{grid-template-columns:repeat(2,minmax(0,1fr))}.nsf-ss-opt button{flex:1 1 130px}}
+html[data-adm-theme="rainbow"]{--a-bg:#fbfaff;--a-h1:#ffffff;--a-h2:#ffffff;--a-htxt:#1b1740;--a-acc:#7c3aed;--a-s1:#ffffff;--a-s2:#fdfcff;--a-stxt:#2b2560;--a-a1:#efe9ff;--a-a2:#e2f3ff;--a-atxt:#3b1f9a;--a-line:#e3dcf7;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#faf8ff;--a-txt:#1d1a3a;--a-head:#5b21b6;--a-muted:#55507a;--a-inbg:#ffffff;--a-b1:#6d28d9;--a-b2:#be185d;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="lavender"]{--a-bg:#f5f2fd;--a-h1:#ffffff;--a-h2:#ece6fb;--a-htxt:#2a1b52;--a-acc:#6d3fd1;--a-s1:#ffffff;--a-s2:#f6f2fe;--a-stxt:#43326e;--a-a1:#e7defb;--a-a2:#d8cbf7;--a-atxt:#4a2aa5;--a-line:#d9cff2;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#f7f3fe;--a-txt:#261b45;--a-head:#4a2aa5;--a-muted:#5d5080;--a-inbg:#ffffff;--a-b1:#5b2fc4;--a-b2:#7a4ae0;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="mint"]{--a-bg:#eefaf5;--a-h1:#ffffff;--a-h2:#dff5ec;--a-htxt:#0c3a2c;--a-acc:#0d9e6e;--a-s1:#ffffff;--a-s2:#effbf6;--a-stxt:#1f5441;--a-a1:#d1f2e4;--a-a2:#bfeadb;--a-atxt:#0a5f43;--a-line:#c5e8da;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#f2fcf8;--a-txt:#12342a;--a-head:#0a6a4a;--a-muted:#3f6a5a;--a-inbg:#ffffff;--a-b1:#096849;--a-b2:#0d835e;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="peach"]{--a-bg:#fff4ee;--a-h1:#ffffff;--a-h2:#ffe3d4;--a-htxt:#4a1f0c;--a-acc:#e0562a;--a-s1:#ffffff;--a-s2:#fff2ea;--a-stxt:#6a3519;--a-a1:#ffdcc9;--a-a2:#ffcbb0;--a-atxt:#8a2e0c;--a-line:#f5d3c2;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#fff6f1;--a-txt:#3d1a0b;--a-head:#a8350f;--a-muted:#7a4a36;--a-inbg:#ffffff;--a-b1:#ab390b;--a-b2:#c54c25;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="sky"]{--a-bg:#eef6ff;--a-h1:#ffffff;--a-h2:#dcecff;--a-htxt:#0d2b52;--a-acc:#0284c7;--a-s1:#ffffff;--a-s2:#eef6ff;--a-stxt:#234b78;--a-a1:#d4e8fd;--a-a2:#bddcfb;--a-atxt:#0b4a85;--a-line:#c9dff5;--a-p1:#ffffff;--a-p2:#ffffff;--a-item:#f3f9ff;--a-txt:#12294a;--a-head:#0b5ba8;--a-muted:#46658a;--a-inbg:#ffffff;--a-b1:#036093;--a-b2:#0278b5;--a-btxt:#ffffff;--a-sw:rgba(0,0,0,.05);color-scheme:light}
+html[data-adm-theme="ruby"]{--a-bg:#1a0a10;--a-h1:#240c15;--a-h2:#3a1222;--a-htxt:#ffe9ef;--a-acc:#ff6b8f;--a-s1:#200a13;--a-s2:#2a0f1b;--a-stxt:#f0c4d1;--a-a1:#4a1a2c;--a-a2:#3a1222;--a-atxt:#ffd3df;--a-line:#5a2a3b;--a-p1:#260d17;--a-p2:#1d0a12;--a-item:#331320;--a-txt:#fbe8ee;--a-head:#ffa3bc;--a-muted:#d9a3b5;--a-inbg:#1a0a10;--a-b1:#fb7185;--a-b2:#fda4af;--a-btxt:#2b0510;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
+html[data-adm-theme="deepsea"]{--a-bg:#04141c;--a-h1:#062431;--a-h2:#0b3a4d;--a-htxt:#e6f8ff;--a-acc:#22d3ee;--a-s1:#06202b;--a-s2:#0a2d3c;--a-stxt:#b5e3f0;--a-a1:#0f4a60;--a-a2:#0b3a4d;--a-atxt:#c9f3ff;--a-line:#1d5266;--a-p1:#08222e;--a-p2:#051a24;--a-item:#0c3140;--a-txt:#e3f6fc;--a-head:#7fe3f7;--a-muted:#8fc2d2;--a-inbg:#051a24;--a-b1:#06b6d4;--a-b2:#22d3ee;--a-btxt:#03141b;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
+html[data-adm-theme="coffee"]{--a-bg:#1a120d;--a-h1:#241912;--a-h2:#3a281b;--a-htxt:#fbeedd;--a-acc:#e0a96d;--a-s1:#20160f;--a-s2:#2b1e15;--a-stxt:#e3cdb3;--a-a1:#4b3322;--a-a2:#3a281b;--a-atxt:#fbe3c4;--a-line:#5a4230;--a-p1:#271b13;--a-p2:#1e150f;--a-item:#33241a;--a-txt:#f7e9d8;--a-head:#f1c487;--a-muted:#cdb08f;--a-inbg:#1a120d;--a-b1:#d4893f;--a-b2:#f0b36a;--a-btxt:#231507;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
+html[data-adm-theme="aurora"]{--a-bg:#090d1c;--a-h1:#0f1530;--a-h2:#1b1f4a;--a-htxt:#eef0ff;--a-acc:#7cf0c9;--a-s1:#0d1330;--a-s2:#131a40;--a-stxt:#c4c9f0;--a-a1:#26306b;--a-a2:#1b1f4a;--a-atxt:#dfe4ff;--a-line:#343e82;--a-p1:#101736;--a-p2:#0a0f26;--a-item:#182050;--a-txt:#eceeff;--a-head:#a9f5de;--a-muted:#9ea6d8;--a-inbg:#0a0f26;--a-b1:#34d399;--a-b2:#7cf0c9;--a-btxt:#04201a;--a-sw:rgba(255,255,255,.10);color-scheme:dark}
 
+/* ---- 🌈 Rainbow theme: coloured stripes, readable (dark ink on light) text ---- */
+html[data-adm-theme="rainbow"] header{background:linear-gradient(90deg,#ffb4b4,#ffd8a8,#fff3a3,#c4f2c4,#b3e5ff,#d4c4ff,#ffc4e6)!important;border-bottom:4px solid transparent!important;border-image:linear-gradient(90deg,#ef4444,#f97316,#eab308,#22c55e,#06b6d4,#6366f1,#d946ef) 1!important;color:#1b1740!important}
+html[data-adm-theme="rainbow"] header b,html[data-adm-theme="rainbow"] header small,html[data-adm-theme="rainbow"] .nsf-header-brand small{color:#1b1740!important}
+html[data-adm-theme="rainbow"] .tabs{border-left:5px solid transparent!important;border-image:linear-gradient(180deg,#ef4444,#f97316,#eab308,#22c55e,#06b6d4,#6366f1,#d946ef) 1!important}
+html[data-adm-theme="rainbow"] .tabs button:nth-child(7n+1):before{background:#c0262d!important;color:#fff!important}
+html[data-adm-theme="rainbow"] .tabs button:nth-child(7n+2):before{background:#b45309!important;color:#fff!important}
+html[data-adm-theme="rainbow"] .tabs button:nth-child(7n+3):before{background:#8a6d00!important;color:#fff!important}
+html[data-adm-theme="rainbow"] .tabs button:nth-child(7n+4):before{background:#15803d!important;color:#fff!important}
+html[data-adm-theme="rainbow"] .tabs button:nth-child(7n+5):before{background:#0e7490!important;color:#fff!important}
+html[data-adm-theme="rainbow"] .tabs button:nth-child(7n+6):before{background:#4338ca!important;color:#fff!important}
+html[data-adm-theme="rainbow"] .tabs button:nth-child(7n):before{background:#a21caf!important;color:#fff!important}
+html[data-adm-theme="rainbow"] .tabs button.active{background:linear-gradient(90deg,#ffe0e0,#fff0d6,#fffbd0,#dcf7dc,#d6f0ff,#e6dcff)!important;color:#1b1740!important}
+html[data-adm-theme="rainbow"] #content{border-top:5px solid transparent!important;border-image:linear-gradient(90deg,#ef4444,#f97316,#eab308,#22c55e,#06b6d4,#6366f1,#d946ef) 1!important}
+html[data-adm-theme="rainbow"] #content .item,html[data-adm-theme="rainbow"] #content .card{border-left:5px solid #7c3aed!important}
+html[data-adm-theme="rainbow"] #content .item:nth-child(6n+1){border-left-color:#ef4444!important}
+html[data-adm-theme="rainbow"] #content .item:nth-child(6n+2){border-left-color:#f97316!important}
+html[data-adm-theme="rainbow"] #content .item:nth-child(6n+3){border-left-color:#eab308!important}
+html[data-adm-theme="rainbow"] #content .item:nth-child(6n+4){border-left-color:#22c55e!important}
+html[data-adm-theme="rainbow"] #content .item:nth-child(6n+5){border-left-color:#06b6d4!important}
+html[data-adm-theme="rainbow"] #content .item:nth-child(6n){border-left-color:#6366f1!important}
+html[data-adm-theme="rainbow"] #content button.primary{background:linear-gradient(120deg,#6d28d9,#be185d,#c2410c)!important;color:#fff!important}
 </style>
 <script id="nsf-admin-themes-js">
 (function(){
 var KEY="nsf_admin_appearance";
-var THEMES=[{"id": "midnight", "name": "Midnight Blue", "kind": "dark", "sw": ["#0a1020", "#5aa9ff", "#0f1a36"]}, {"id": "emerald", "name": "Emerald Night", "kind": "dark", "sw": ["#06140f", "#34d399", "#0b2a20"]}, {"id": "purple", "name": "Royal Purple", "kind": "dark", "sw": ["#120a22", "#c4a1ff", "#1d1238"]}, {"id": "graphite", "name": "Graphite & Gold", "kind": "dark", "sw": ["#121316", "#f5c044", "#1d2024"]}, {"id": "clean", "name": "Clean White Blue", "kind": "light", "sw": ["#f3f6fb", "#2563eb", "#ffffff"]}, {"id": "ivory", "name": "Ivory & Gold", "kind": "light", "sw": ["#faf6ec", "#b8862e", "#fffdf7"]}, {"id": "forest", "name": "Forest Green", "kind": "light", "sw": ["#f1f7f3", "#0f7a57", "#ffffff"]}, {"id": "rose", "name": "Rose Pink", "kind": "light", "sw": ["#fdf3f6", "#d6336c", "#ffffff"]}, {"id": "ocean", "name": "Ocean Teal", "kind": "light", "sw": ["#eef7fa", "#0a8aa8", "#ffffff"]}, {"id": "saffron", "name": "Saffron Sunrise", "kind": "light", "sw": ["#fff6ea", "#e8800c", "#ffffff"]}, {"id": "contrast", "name": "High Contrast", "kind": "dark", "sw": ["#000000", "#ffd400", "#000000"]}];
+var THEMES=[{"id": "midnight", "name": "Midnight Blue", "kind": "dark", "sw": ["#0a1020", "#5aa9ff", "#0f1a36"]}, {"id": "emerald", "name": "Emerald Night", "kind": "dark", "sw": ["#06140f", "#34d399", "#0b2a20"]}, {"id": "purple", "name": "Royal Purple", "kind": "dark", "sw": ["#120a22", "#c4a1ff", "#1d1238"]}, {"id": "graphite", "name": "Graphite & Gold", "kind": "dark", "sw": ["#121316", "#f5c044", "#1d2024"]}, {"id": "clean", "name": "Clean White Blue", "kind": "light", "sw": ["#f3f6fb", "#2563eb", "#ffffff"]}, {"id": "ivory", "name": "Ivory & Gold", "kind": "light", "sw": ["#faf6ec", "#b8862e", "#fffdf7"]}, {"id": "forest", "name": "Forest Green", "kind": "light", "sw": ["#f1f7f3", "#0f7a57", "#ffffff"]}, {"id": "rose", "name": "Rose Pink", "kind": "light", "sw": ["#fdf3f6", "#d6336c", "#ffffff"]}, {"id": "ocean", "name": "Ocean Teal", "kind": "light", "sw": ["#eef7fa", "#0a8aa8", "#ffffff"]}, {"id": "saffron", "name": "Saffron Sunrise", "kind": "light", "sw": ["#fff6ea", "#e8800c", "#ffffff"]}, {"id": "contrast", "name": "High Contrast", "kind": "dark", "sw": ["#000000", "#ffd400", "#000000"]}, {"id": "rainbow", "name": "\ud83c\udf08 Rainbow", "kind": "light", "sw": ["#fbfaff", "#7c3aed", "#faf8ff"]}, {"id": "lavender", "name": "Lavender Mist", "kind": "light", "sw": ["#f5f2fd", "#6d3fd1", "#f7f3fe"]}, {"id": "mint", "name": "Fresh Mint", "kind": "light", "sw": ["#eefaf5", "#0d9e6e", "#f2fcf8"]}, {"id": "peach", "name": "Peach Cream", "kind": "light", "sw": ["#fff4ee", "#e0562a", "#fff6f1"]}, {"id": "sky", "name": "Sky Blue", "kind": "light", "sw": ["#eef6ff", "#0284c7", "#f3f9ff"]}, {"id": "ruby", "name": "Ruby Night", "kind": "dark", "sw": ["#1a0a10", "#ff6b8f", "#260d17"]}, {"id": "deepsea", "name": "Deep Sea", "kind": "dark", "sw": ["#04141c", "#22d3ee", "#08222e"]}, {"id": "coffee", "name": "Coffee & Cream", "kind": "dark", "sw": ["#1a120d", "#e0a96d", "#271b13"]}, {"id": "aurora", "name": "Aurora Night", "kind": "dark", "sw": ["#090d1c", "#7cf0c9", "#101736"]}];
 var DEF={theme:"default",layout:"side",density:"comfortable",round:"normal",font:"normal"};
 function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||"{}");return Object.assign({},DEF,o);}catch(e){return Object.assign({},DEF);}}
 function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
