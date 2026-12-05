@@ -262,6 +262,60 @@ if (!fs.existsSync(uploadsDir)) {
   );
 }
 
+
+/* =========================================================
+   FAST STATIC DELIVERY (gzip / brotli, ETag, cache headers)
+   The public page (/) and admin files are large text files; sending them uncompressed made the site slow.
+   Compressed copies are built once, kept in memory and re-built only when the file changes.
+   ========================================================= */
+const nsfZlib = require('zlib');
+const nsfFastCache = new Map();
+const NSF_FAST_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+async function nsfFastSend(req, res, filePath, cacheControl) {
+  const fsp = require('fs').promises;
+  const st = await fsp.stat(filePath);
+  if (!st.isFile() || st.size > 12 * 1024 * 1024) { const e = new Error('not servable'); e.code = 'ENOENT'; throw e; }
+  const ext = require('path').extname(filePath).toLowerCase();
+  const type = NSF_FAST_TYPES[ext] || 'application/octet-stream';
+  const etag = '"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
+  res.set({ 'Content-Type': type, 'ETag': etag, 'Cache-Control': cacheControl || 'public, max-age=0, must-revalidate', 'Vary': 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff' });
+  if (req.headers['if-none-match'] === etag || String(req.headers['if-none-match'] || '').split(',').map((x) => x.trim()).includes(etag)) return res.status(304).end();
+  const ae = String(req.headers['accept-encoding'] || '');
+  const enc = /\bbr\b/.test(ae) ? 'br' : (/\bgzip\b/.test(ae) ? 'gzip' : 'identity');
+  let ent = nsfFastCache.get(filePath);
+  if (!ent || ent.etag !== etag) {
+    ent = { etag, raw: await fsp.readFile(filePath), gz: null, br: null };
+    nsfFastCache.set(filePath, ent);
+  }
+  let body = ent.raw;
+  if (enc === 'br') {
+    if (!ent.br) ent.br = await new Promise((ok, bad) => nsfZlib.brotliCompress(ent.raw, { params: { [nsfZlib.constants.BROTLI_PARAM_QUALITY]: 8, [nsfZlib.constants.BROTLI_PARAM_SIZE_HINT]: ent.raw.length } }, (e, b) => e ? bad(e) : ok(b)));
+    body = ent.br;
+  } else if (enc === 'gzip') {
+    if (!ent.gz) ent.gz = await new Promise((ok, bad) => nsfZlib.gzip(ent.raw, { level: 7 }, (e, b) => e ? bad(e) : ok(b)));
+    body = ent.gz;
+  }
+  if (enc !== 'identity') res.set('Content-Encoding', enc);
+  res.set('Content-Length', String(body.length));
+  return req.method === 'HEAD' ? res.end() : res.end(body);
+}
+global.nsfFastSend = nsfFastSend;
+/* admin files (index.html, sac/sac-module.js, ...) are sent compressed and revalidated with ETag */
+app.use('/admin', (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  try {
+    const rel = decodeURIComponent(req.path || '/');
+    if (rel.includes('\0') || rel.includes('..')) return next();
+    const base = require('path').join(__dirname, 'admin');
+    let target = require('path').join(base, rel === '/' || rel === '' ? 'index.html' : rel);
+    if (!target.startsWith(base)) return next();
+    const ext = require('path').extname(target).toLowerCase();
+    if (!NSF_FAST_TYPES[ext]) return next();
+    if (rel.startsWith('/sac/')) res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    nsfFastSend(req, res, target, ext === '.html' ? 'no-cache' : 'public, max-age=300, must-revalidate').catch(() => next());
+  } catch (_) { next(); }
+});
+
 app.use(
   '/uploads',
   express.static(uploadsDir)
@@ -4019,12 +4073,8 @@ app.get(
   '/',
   (req, res) => {
 
-    res.sendFile(
-      path.join(
-        __dirname,
-        'index.html'
-      )
-    );
+    nsfFastSend(req, res, path.join(__dirname, 'index.html'), 'public, max-age=60, stale-while-revalidate=600')
+      .catch(() => res.sendFile(path.join(__dirname, 'index.html')));
 
   }
 );
@@ -5688,6 +5738,12 @@ app.get('/api/finance/audit', financeSession, async (req,res) => {
   try {await financeTablesReady;const r=await pool.query('SELECT id,actor_role,action,entity_type,entity_id,details,created_at FROM nsf_finance_audit_logs ORDER BY created_at DESC LIMIT 500');return res.json({logs:r.rows});}
   catch(e){console.error('FINANCE AUDIT ERROR:',e);return res.status(500).json({error:'Audit history could not be loaded.'});}
 });
+
+/* Inventory Management (Treasurer / Finance panel) */
+try { require('./nsf-inventory-routes')({ app, pool, financeSession, financeAdmin }); } catch (e) { console.error('NSF INVENTORY NOT LOADED:', e.message); }
+
+/* Admin Approval Module (Treasurer / Secretary / Education / Coordinator requests) */
+try { require('./nsf-approvals-routes')({ app, pool, sessions }); } catch (e) { console.error('NSF APPROVALS NOT LOADED:', e.message); }
 
 /* =========================================================
    START SERVER
