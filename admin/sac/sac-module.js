@@ -935,7 +935,7 @@ function mount(root, ctx){
     var s=R.snap,D=R.D,P=D.pal,lp=!!D.lp,L=D.hdr==='side'?24:22,RT=188,y0=lp?85:(D.hdr==='wave'||D.hdr==='center'?76:70),cap=lp?236:272;
     c.fillStyle='#fff';c.fillRect(0,0,210*k,297*k);
     if(lp){if(R.A.letterpad)c.drawImage(R.A.letterpad,0,0,210*k,297*k)}else{ownHeader(c,k,R,D);ownFooter(c,k,R,D)}
-    c.fillStyle=P.t;ft(c,D.f.b,3.7,k);c.textAlign='left';c.fillText('Ref. No.: '+(R.doc?R.doc.docNo:'(after issue)'),L*k,y0*k);
+    c.fillStyle=P.t;ft(c,D.f.b,3.7,k);c.textAlign='left';c.fillText('Ref. No.: '+(s.refNo||(R.doc?R.doc.docNo:'(after issue)')),L*k,y0*k);
     c.textAlign='right';c.fillText('Date: '+fmtDate(s.date||todayISO()),RT*k,y0*k);c.textAlign='left';
     var y=y0+8;
     if(s.toName||s.toOrg||s.toAddr){
@@ -945,11 +945,15 @@ function mount(root, ctx){
     }
     y+=9;docTitle(c,k,D,s.letterTitle||'LETTER',y*k,210);y+=11;
     if(s.subject){c.fillStyle=P.t;ft(c,D.f.b,3.9,k,1);c.textAlign='left';wrap(c,'Subject: '+s.subject,(RT-L)*k).forEach(function(l){c.fillText(l,L*k,y*k);y+=5.2});y+=2}
-    var avail=cap-y-32,fs=4.4,lh=6.8,lines,txt=s.body||'';
+    if(s.salut){c.fillStyle=P.t;ft(c,D.f.b,4.2,k,1);c.textAlign='left';wrap(c,s.salut,(RT-L)*k).forEach(function(l){c.fillText(l,L*k,y*k);y+=5.4});y+=1}
+    var ccL=[];if(s.cc){ft(c,D.f.b,3.2,k);ccL=wrap(c,'Copy to / Encl.: '+String(s.cc).replace(/\n+/g,'; '),(RT-L-70)*k)}
+    var avail=cap-y-32-(ccL.length?ccL.length*4.2+5:0)-(s.closing?7:0),fs=4.4,lh=6.8,lines,txt=s.body||'';
     for(;;){ft(c,D.f.b,fs,k);lines=wrap(c,txt,(RT-L)*k);if(lines.length*lh<=avail||fs<=3.0)break;fs-=.1;lh=fs*1.55}
     ovf=lines.length*lh>avail;
     c.fillStyle=P.t;c.textAlign='left';lines.forEach(function(l,i){c.fillText(l,L*k,(y+i*lh)*k)});
-    var ys=Math.max(y+lines.length*lh+6,cap-34);
+    var ys=Math.max(y+lines.length*lh+6+(ccL.length?ccL.length*4.2+5:0)+(s.closing?7:0),cap-34);
+    if(ccL.length){c.fillStyle=P.t;ft(c,D.f.b,3.2,k);c.textAlign='left';ccL.forEach(function(l,i){c.fillText(l,L*k,(y+lines.length*lh+5+i*4.2)*k)})}
+    if(s.closing){c.fillStyle=P.t;ft(c,D.f.b,4,k,1);c.textAlign='right';c.fillText(s.closing,RT*k,(ys-3)*k);c.textAlign='left'}
     sigCompact(c,R,k,RT*k,ys*k,D,s);
     qrBlock(c,R,L*k,(ys+1)*k,22*k,k);c.fillStyle=P.t;c.textAlign='left';ft(c,D.f.b,2.6,k);c.fillText('Scan to verify this letter',L*k,(ys+27)*k);
     watermark(c,k,210,297,R);
@@ -966,7 +970,7 @@ function mount(root, ctx){
     function autoText(force){if(kind!=='letter')return;var t=cur();if(force||!F.subjEdited)F.f.subject=t.subj(F.f);if(force||!F.bodyEdited)F.f.body=t.body(F.f,S.org.name)}
     function fsnap(){
       var f=F.f,o={};Object.keys(f).forEach(function(k){o[k]=f[k]});
-      if(kind==='letter'){var t=cur();o.letterType=t.k;o.letterTitle=t.title;o.name=f.person||f.toName||''}
+      if(kind==='letter'){var t=cur();o.letterType=t.k;o.letterTitle=(f.letterHead&&String(f.letterHead).trim())||t.title;o.name=f.person||f.toName||''}
       else{o.name=f.name||''}
       return o;
     }
@@ -985,6 +989,9 @@ function mount(root, ctx){
         h+='<div class="sac-card"><label>Letter type</label><select data-ff-type="1"'+dis+'>'+LT.map(function(t,i){return '<option value="'+i+'"'+(i===F.lt?' selected':'')+'>'+(i+1)+'. '+esc(t.n)+'</option>'}).join('')+'</select></div>';
         h+='<div class="sac-card">'+(cur().F.length?'<b>'+esc(cur().n)+' — details</b><div class="sac-form" style="margin-top:8px">'+cur().F.map(function(d){return inp(d,dis)}).join('')+'</div>':'<div class="sac-sub">Fill the addressee, subject and letter text below. The letter is placed on the NGO letterpad. Then press <b>Issue document</b> and <b>Download PDF</b>.</div>')+
            '<div class="sac-sub" style="margin:12px 0 6px"><b>Addressee &amp; signatory</b></div><div class="sac-form">'+LCOMMON.map(function(d){return inp(d,dis)}).join('')+'</div></div>';
+        h+='<details class="sac-card"'+((F.f.letterHead||F.f.refNo||F.f.salut||F.f.closing||F.f.cc)?' open':'')+'><summary style="cursor:pointer;font-weight:700">✏ More manual edits (heading, Ref. No., opening / closing line, copy-to)</summary><div class="sac-form" style="margin-top:10px">'+
+           [['letterHead','Letter heading (blank = default)'],['refNo','Ref. No. (blank = automatic number)'],['salut','Opening line (e.g. महोदय,)'],['closing','Closing line (e.g. भवदीय,)']].map(function(d){return inp(d,dis)}).join('')+
+           '<div style="grid-column:1/-1"><label>Copy to / Enclosures (optional)</label><textarea class="sac-ta" data-ff="cc" rows="2" placeholder="e.g. 1. Registration certificate  2. Project report"'+dis+'>'+esc(F.f.cc||'')+'</textarea></div></div></details>';
         h+='<div class="sac-card"><div class="sac-form"><div style="grid-column:1/-1"><label>Subject</label><input data-ff="subject" value="'+esc(F.f.subject||'')+'"'+dis+'></div>'+
            '<div style="grid-column:1/-1"><label>Letter text (you can edit freely)</label><textarea class="sac-ta" data-ff="body" rows="10" placeholder="Write the full letter text here (Hindi or English)"'+dis+'>'+esc(F.f.body||'')+'</textarea></div></div>'+
            '<div class="sac-row" style="margin-top:8px"><button class="sac-btn alt" data-fa="resettext"'+(F.issued?' disabled':'')+'>↺ Reset text from details</button><span id="f-ovf" class="sac-badge bad" style="display:none">Text is too long for one page — shorten it</span></div></div>';
@@ -993,7 +1000,7 @@ function mount(root, ctx){
       }
       h+=fmsgHtml();
       h+='<div class="sac-card"><div class="sac-row">'+
-        (F.issued?'':'<button class="sac-btn gold" data-fa="issue"'+(F.busy?' disabled':'')+'>Issue document</button>')+
+        (F.issued?'<button class="sac-btn alt" data-fa="edit" title="Change the text and issue again (you will get a new number)">✏ Edit as new draft</button>':'<button class="sac-btn gold" data-fa="issue"'+(F.busy?' disabled':'')+'>Issue document</button>')+
         '<select data-fa-design="1" style="max-width:260px" aria-label="Design format">'+FREE_LISTS[kind].map(function(d,i){return '<option value="'+(i+1)+'"'+(F.design[kind]===i+1?' selected':'')+'>Design '+(i+1)+' — '+esc(d.n)+'</option>'}).join('')+'</select>'+
         '<button class="sac-btn" data-fa="png"'+(ok?'':' disabled')+'>Download PNG</button>'+
         '<button class="sac-btn" data-fa="pdf"'+(ok?'':' disabled')+'>Download PDF</button>'+
