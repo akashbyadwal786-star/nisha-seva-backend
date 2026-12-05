@@ -2163,7 +2163,7 @@ async function sacOpen(key){
     await sacLoadScript();
     content.innerHTML="";
     const box=document.createElement("div");content.appendChild(box);
-    window.NSF_SAC.mount(box,{api:api,API:API,token:function(){return token},esc:esc,role:(typeof currentRole!=="undefined"?currentRole:""),initialType:cfg.t||"",initialTab:cfg.tab||"",free:cfg.free||"",onBack:(currentRole==="secretary"&&current!=="siteSettings"?renderSecretaryPanel:renderSiteSettings)});
+    window.NSF_SAC.mount(box,{api:api,API:API,token:function(){return token},esc:esc,role:(typeof currentRole!=="undefined"?currentRole:""),initialType:cfg.t||"",initialTab:cfg.tab||"",free:cfg.free||"",freeTab:cfg.freeTab||"",onBack:(currentRole==="secretary"&&current!=="siteSettings"?renderSecretaryPanel:renderSiteSettings)});
   }catch(e){
     content.innerHTML='<div class="row"><div><h2>AK-SAC Module</h2></div><button class="muted" onclick="(currentRole===&quot;secretary&quot;&amp;&amp;current!==&quot;siteSettings&quot;?renderSecretaryPanel:renderSiteSettings)()">← Back</button></div><div class="error">'+esc(e.message||e)+'</div>';
   }
@@ -7262,4 +7262,141 @@ if(typeof window.nsfRegisterSettingsSection==='function')window.nsfRegisterSetti
 });
 })();
 </script>
+<script id="nsf-secretary-extras">
+(function(){
+if(typeof secretaryFeatures==='undefined'||typeof secretaryOpenFeature!=='function')return;
+var X=[
+ ["letters_history","Letter History","जारी किए गए पत्र खोलें, फिर से PDF निकालें","🗂"],
+ ["renewal_reminders","Membership Renewal Reminders","जिनकी सदस्यता पूरी होने वाली है, उन्हें याद दिलाएँ","🔔"],
+ ["data_export","Export to Excel (CSV)","सदस्य, स्वयंसेवक और दान की सूची download करें","⬇"]
+];
+X.forEach(function(f){if(!secretaryFeatures.some(function(g){return g[0]===f[0]}))secretaryFeatures.push(f)});
+if(typeof SAC_KEYS!=='undefined')SAC_KEYS.letters_history={free:'letter',freeTab:'hist'};
 
+/* ---------- helpers ---------- */
+function E(s){return (typeof esc==='function')?esc(s):String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function pick(o,ks){for(var i=0;i<ks.length;i++){var v=o[ks[i]];if(v!==undefined&&v!==null&&String(v).trim()!=='')return v}return ''}
+function list(r){return Array.isArray(r)?r:(r&&(r.rows||r.data||r.items||r.members||r.volunteers||r.donations))||[]}
+function phone10(v){var p=String(v||'').replace(/\D/g,'');if(p.length===12&&p.indexOf('91')===0)p=p.slice(2);return p.length===10?p:''}
+function fmt(d){try{return new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})}catch(e){return ''}}
+function head(key){var f=secretaryFeatures.find(function(x){return x[0]===key});return (typeof secretaryFeatureHeader==='function'&&f)?secretaryFeatureHeader(f):'<h2>'+E(f?f[1]:key)+'</h2>'}
+function wa(num,text){return 'https://wa.me/'+(num?'91'+num:'')+'?text='+encodeURIComponent(text)}
+
+/* ---------- CSV export (Excel opens it; UTF-8 BOM keeps Hindi correct) ---------- */
+function cell(v){
+  if(v===null||v===undefined)return '';
+  if(typeof v==='object')v=JSON.stringify(v);
+  v=String(v);
+  if(/^data:/.test(v)||v.length>3000)return '[file/photo not exported]';
+  if(/^[=+\-@]/.test(v))v="'"+v; /* stop spreadsheet formula injection */
+  return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+}
+function toCSV(rows){
+  var cols=[];rows.forEach(function(r){Object.keys(r).forEach(function(k){if(cols.indexOf(k)<0)cols.push(k)})});
+  cols=cols.filter(function(k){return !/password|otp|secret|token|hash|photo|image|signature|file/i.test(k)});
+  return '﻿'+[cols.join(',')].concat(rows.map(function(r){return cols.map(function(k){return cell(r[k])}).join(',')})).join('\r\n');
+}
+function download(name,csv){
+  var b=new Blob([csv],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
+}
+var SRC=[
+ ['members','सदस्य (Members)','/api/members','members'],
+ ['volunteers','स्वयंसेवक (Volunteers)','/api/volunteers','volunteers'],
+ ['donations','दान (Donations)','/api/admin/donations','donations'],
+ ['internships','Internship आवेदन','/api/internships?summary=1','internships']
+];
+function renderExport(content){
+  content.innerHTML=head('data_export')+'<div class="item"><p class="small">बटन दबाते ही फ़ाइल download होगी, जिसे Excel या Google Sheets में खोल सकते हैं। फ़ोटो और पासवर्ड जैसी निजी चीज़ें फ़ाइल में नहीं जातीं। जिस पैनल को किसी सूची की अनुमति नहीं है, वहाँ "अनुमति नहीं" दिखेगा।</p></div>'+
+   SRC.map(function(s){return '<div class="item" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><b>'+s[1]+'</b><span><button class="primary" data-xp="'+s[0]+'">⬇ CSV download</button></span><div class="small" id="xp-'+s[0]+'" style="flex-basis:100%"></div></div>'}).join('');
+  content.querySelectorAll('[data-xp]').forEach(function(b){
+    b.addEventListener('click',async function(){
+      var s=SRC.find(function(x){return x[0]===b.dataset.xp}),m=document.getElementById('xp-'+s[0]);
+      b.disabled=true;m.textContent='लोड हो रहा है…';
+      try{
+        var rows=list(await api(s[2])).map(function(r){var o=Object.assign({},r);if(r&&typeof r.data==='object'&&r.data){o=Object.assign({id:r.id,created_at:r.created_at},r.data)}return o});
+        if(!rows.length){m.textContent='इस सूची में अभी कोई रिकॉर्ड नहीं है।';b.disabled=false;return}
+        download('nsf-'+s[3]+'-'+new Date().toISOString().slice(0,10)+'.csv',toCSV(rows));
+        m.textContent='✅ '+rows.length+' रिकॉर्ड download हुए।';
+      }catch(e){m.textContent=/forbidden|403/i.test(e.message||'')?'⛔ इस पैनल को इस सूची की अनुमति नहीं है।':'❌ '+(e.message||'नहीं हो सका');}
+      b.disabled=false;
+    });
+  });
+}
+
+/* ---------- membership renewal reminders ---------- */
+function renderRenewal(content){
+  content.innerHTML=head('renewal_reminders')+'<div class="item"><p class="small">सदस्यता की अवधि हर सदस्य के रिकॉर्ड में लिखी तारीख़ (valid till / expiry) से ली जाती है। वह न हो तो मंज़ूरी या आवेदन की तारीख़ से <b>1 साल</b> माना जाता है। Life Member की सूची में नहीं आते।</p></div><div id="rnBody" class="small">लोड हो रहा है…</div>';
+  api('/api/members').then(function(r){
+    var now=Date.now(),DAY=86400000,out=[];
+    list(r).forEach(function(m){
+      var d=(m&&typeof m.data==='object'&&m.data)?Object.assign({},m,m.data):m;
+      var st=String(d.status||'').toLowerCase();
+      if(/reject|revok|cancel|pending/.test(st))return;
+      if(/life/i.test(String(d.membershipType||d.membership||d.category||'')))return;
+      var exp=pick(d,['validTill','validUpto','validUntil','expiryDate','expiresAt','expiry']);
+      var t;
+      if(exp){t=new Date(exp).getTime()}
+      else{var s=pick(d,['approvedAt','memberSince','joinDate','issuedAt','submittedAt','createdAt','created_at']);if(!s)return;t=new Date(s).getTime()+365*DAY}
+      if(!t||isNaN(t))return;
+      var days=Math.ceil((t-now)/DAY);
+      if(days>30)return;
+      out.push({name:pick(d,['name','fullName','applicantName'])||'सदस्य',phone:phone10(pick(d,['phone','mobile','mobileNumber'])),email:pick(d,['email','gmail']),days:days,date:t,type:pick(d,['membershipType','membership','category'])});
+    });
+    out.sort(function(a,b){return a.days-b.days});
+    var body=document.getElementById('rnBody');
+    if(!out.length){body.innerHTML='<div class="ok">✅ अगले 30 दिनों में किसी की सदस्यता पूरी नहीं हो रही, और कोई समाप्त भी नहीं है।</div>';return}
+    body.innerHTML='<div class="small" style="margin:6px 0">'+out.length+' सदस्य: समाप्त या 30 दिन के अंदर।</div>'+out.map(function(m){
+      var late=m.days<0,label=late?('समाप्त हुए '+(-m.days)+' दिन पहले'):(m.days===0?'आज समाप्त':m.days+' दिन बाकी');
+      var msg='नमस्ते '+m.name+' जी,\nनिशा सेवा फाउंडेशन की आपकी सदस्यता '+(late?fmt(m.date)+' को समाप्त हो चुकी है।':fmt(m.date)+' को पूरी हो रही है।')+' कृपया नवीनीकरण के लिए संपर्क करें।\nधन्यवाद।';
+      return '<div class="item"><b>'+E(m.name)+'</b> <span class="status '+(late?'rejected':'pending')+'">'+label+'</span><div class="small">'+E(m.type)+' · '+fmt(m.date)+(m.phone?' · '+E(m.phone):'')+'</div><div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap">'+
+       (m.phone?'<a class="primary" style="text-decoration:none;padding:9px 14px;border-radius:8px;display:inline-block" target="_blank" rel="noopener" href="'+wa(m.phone,msg)+'">📲 WhatsApp पर याद दिलाएँ</a>':'<span class="small">मोबाइल नंबर दर्ज नहीं</span>')+
+       (m.email?'<a class="muted" style="text-decoration:none;padding:9px 14px;border-radius:8px;display:inline-block" href="mailto:'+encodeURIComponent(m.email)+'?subject='+encodeURIComponent('सदस्यता नवीनीकरण — निशा सेवा फाउंडेशन')+'&body='+encodeURIComponent(msg)+'">✉ Email</a>':'')+'</div></div>';
+    }).join('');
+  }).catch(function(e){document.getElementById('rnBody').innerHTML='<div class="err">'+E(e.message||'सूची नहीं मिली')+'</div>'});
+}
+
+/* ---------- meeting / notice: send buttons ---------- */
+function addShare(content,key){
+  var form=document.getElementById('secretaryRecordForm');if(!form||document.getElementById('nsfShareBar'))return;
+  var bar=document.createElement('div');bar.id='nsfShareBar';bar.className='item';
+  bar.innerHTML='<b>📣 सदस्यों को भेजें</b><div class="small">ऊपर का फ़ॉर्म भरें, फिर नीचे के बटन से सीधे भेजें (भेजना आपके WhatsApp/Email से होता है)।</div><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="primary" data-sh="wa">📲 WhatsApp पर भेजें</button><button type="button" class="muted" data-sh="mail">✉ Email से भेजें</button><button type="button" class="muted" data-sh="copy">📋 कॉपी करें</button></div><div class="small" id="nsfShareMsg" style="margin-top:6px"></div>';
+  form.parentNode.insertBefore(bar,form.nextSibling);
+  function text(){
+    var lines=['*निशा सेवा फाउंडेशन*',''],t=form.querySelector('[name=title]');
+    if(t&&t.value)lines.push('*'+t.value+'*');
+    form.querySelectorAll('.secretary-field').forEach(function(l){
+      var inp=l.querySelector('input,select,textarea');if(!inp||inp.name==='title'||inp.name==='status'||!String(inp.value).trim())return;
+      var lab=(l.firstChild&&l.firstChild.textContent||inp.name).trim(),v=inp.value;
+      if(inp.type==='date'&&v)v=fmt(v);
+      lines.push(lab+': '+v);
+    });
+    lines.push('','— महासचिव, निशा सेवा फाउंडेशन');return lines.join('\n');
+  }
+  bar.addEventListener('click',function(e){
+    var b=e.target.closest('[data-sh]');if(!b)return;
+    if(form.querySelector('[name=title]')&&!form.querySelector('[name=title]').value.trim()){document.getElementById('nsfShareMsg').textContent='पहले Record Title भरें।';return}
+    var tx=text(),m=document.getElementById('nsfShareMsg');
+    if(b.dataset.sh==='wa'){window.open(wa('',tx),'_blank','noopener');m.textContent='WhatsApp खुल गया है, समूह या संपर्क चुनकर भेजें।'}
+    else if(b.dataset.sh==='mail'){location.href='mailto:?subject='+encodeURIComponent((form.querySelector('[name=title]')||{}).value||'सूचना')+'&body='+encodeURIComponent(tx)}
+    else{(navigator.clipboard?navigator.clipboard.writeText(tx):Promise.reject()).then(function(){m.textContent='✅ कॉपी हो गया।'}).catch(function(){var ta=document.createElement('textarea');ta.value=tx;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');m.textContent='✅ कॉपी हो गया।'}catch(_){m.textContent='कॉपी नहीं हुआ, हाथ से चुनकर कॉपी करें।'}ta.remove()})}
+  });
+}
+
+/* ---------- hook into the existing opener ---------- */
+var orig=secretaryOpenFeature;
+secretaryOpenFeature=window.secretaryOpenFeature=async function(key){
+  var content=document.getElementById('content');
+  if(key==='data_export'||key==='renewal_reminders'){
+    secretaryActiveFeature=key;
+    if(!content)return;
+    (key==='data_export'?renderExport:renderRenewal)(content);
+    return;
+  }
+  var r=await orig.apply(this,arguments);
+  if(key==='meeting_notice'||key==='meeting'||key==='meeting_minutes'){addShare(content,key)}
+  return r;
+};
+})();
+</script>
