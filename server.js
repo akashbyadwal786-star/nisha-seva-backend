@@ -4069,13 +4069,51 @@ This page verifies the volunteer ID issued by Nisha Seva Foundation.
    MAIN WEBSITE
    ========================================================= */
 
+/* The home page file stays self-contained (it also runs on the static host). When this server sends it, the big inline
+   images and the "later" feature scripts are moved into separate, long-cached files so the first download is much smaller. */
+const nsfHome = { mtime: 0, html: null, assets: new Map(), etag: '' };
+function nsfBuildHome() {
+  const fsx = require('fs'), cr = require('crypto');
+  const file = path.join(__dirname, 'index.html');
+  const st = fsx.statSync(file);
+  if (nsfHome.html && nsfHome.mtime === st.mtimeMs) return nsfHome;
+  let html = fsx.readFileSync(file, 'utf8');
+  const assets = new Map();
+  const put = (buf, ext, type) => { const h = cr.createHash('sha1').update(buf).digest('hex').slice(0, 12); const name = h + ext; assets.set(name, { buf, type }); return '/nsf-static/' + name; };
+  html = html.replace(/data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+\/=]{2000,})/g, (m, t, b64) => put(Buffer.from(b64, 'base64'), t === 'jpeg' ? '.jpg' : '.' + t, 'image/' + t));
+  html = html.replace(/<script type="text\/nsf-later"([^>]*)>([\s\S]*?)<\/script>/g, (m, attrs, code) => (code.length < 800 ? m : '<script type="text/nsf-later-src"' + attrs + ' data-src="' + put(Buffer.from(code, 'utf8'), '.js', 'application/javascript; charset=utf-8') + '"></script>'));
+  html = html.replace(/(<img[^>]*class="home-premium-banner")/, '$1 fetchpriority="high"');
+  nsfHome.mtime = st.mtimeMs; nsfHome.html = Buffer.from(html, 'utf8'); nsfHome.assets = assets; nsfHome.etag = '"h' + st.mtimeMs.toString(16) + '-' + nsfHome.html.length.toString(16) + '"';
+  nsfHome.zip = {}; return nsfHome;
+}
+function nsfSendMem(req, res, store, key, buf, type, cc, etag) {
+  res.set({ 'Content-Type': type, 'ETag': etag, 'Cache-Control': cc, 'Vary': 'Accept-Encoding', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin' });
+  if (String(req.headers['if-none-match'] || '').split(',').map((x) => x.trim()).includes(etag)) return res.status(304).end();
+  const ae = String(req.headers['accept-encoding'] || '');
+  const compressible = /^(text\/|application\/javascript)/.test(type);
+  const enc = !compressible ? 'identity' : /\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : 'identity';
+  let body = buf;
+  if (enc !== 'identity') {
+    const k = enc + ':' + key; if (!store[k]) store[k] = enc === 'br' ? nsfZlib.brotliCompressSync(buf, { params: { [nsfZlib.constants.BROTLI_PARAM_QUALITY]: 9, [nsfZlib.constants.BROTLI_PARAM_SIZE_HINT]: buf.length } }) : nsfZlib.gzipSync(buf, { level: 8 });
+    body = store[k]; res.set('Content-Encoding', enc);
+  }
+  res.set('Content-Length', String(body.length));
+  return req.method === 'HEAD' ? res.end() : res.end(body);
+}
+app.get('/nsf-static/:name', (req, res, next) => {
+  try { const a = nsfBuildHome().assets.get(req.params.name); if (!a) return next();
+    nsfHome.zip = nsfHome.zip || {}; return nsfSendMem(req, res, nsfHome.zip, req.params.name, a.buf, a.type, 'public, max-age=31536000, immutable', '"' + req.params.name + '"');
+  } catch (_) { next(); }
+});
+
 app.get(
   '/',
   (req, res) => {
-
-    nsfFastSend(req, res, path.join(__dirname, 'index.html'), 'public, max-age=60, stale-while-revalidate=600')
-      .catch(() => res.sendFile(path.join(__dirname, 'index.html')));
-
+    try { const h = nsfBuildHome(); return nsfSendMem(req, res, h.zip, 'home', h.html, 'text/html; charset=utf-8', 'public, max-age=60, stale-while-revalidate=600', h.etag); }
+    catch (_) {
+      nsfFastSend(req, res, path.join(__dirname, 'index.html'), 'public, max-age=60, stale-while-revalidate=600')
+        .catch(() => res.sendFile(path.join(__dirname, 'index.html')));
+    }
   }
 );
 
