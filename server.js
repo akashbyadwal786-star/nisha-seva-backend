@@ -1683,11 +1683,15 @@ function submissionRoutes(
           // this closes the race where two identical requests arrive together.
           const client = await pool.connect();
           try {
-            await client.query('BEGIN');
-            await client.query('SELECT pg_advisory_xact_lock($1)', [847261903]);
+            // one round-trip instead of two (BEGIN + advisory lock)
+            await client.query('BEGIN; SELECT pg_advisory_xact_lock(847261903)');
 
             // Keep the SQL expressions identical to the matching expression indexes.
             // Legacy +91-prefixed values are checked alongside normalized 10-digit values.
+            // The photos live inside volunteers.data, so scanning that table has to read every
+            // photo (slow). The side table keeps the same fields WITHOUT the photos, so the
+            // duplicate check reads a few KB instead of hundreds of MB.
+            const volSrc = (global.nsfSidecar && global.nsfSidecar.volunteer) ? 'nsf_volunteer_list_cache' : 'volunteers';
             const duplicate = await client.query(
               `SELECT id,
                       lower(trim(coalesce(data->>'email', data->>'gmail', ''))) AS email,
@@ -1695,7 +1699,7 @@ function submissionRoutes(
                         coalesce(data->>'phone', data->>'mobile', data->>'mobileNumber', ''),
                         '[^0-9]', '', 'g'
                       ) AS phone_digits
-                 FROM volunteers
+                 FROM ${volSrc}
                 WHERE lower(trim(coalesce(data->>'email', data->>'gmail', ''))) = $1
                    OR regexp_replace(
                         coalesce(data->>'phone', data->>'mobile', data->>'mobileNumber', ''),
@@ -1720,7 +1724,7 @@ function submissionRoutes(
 
             result = await client.query(
               `INSERT INTO volunteers (data) VALUES ($1::jsonb)
-               RETURNING id, data, created_at`,
+               RETURNING id, created_at`,
               [JSON.stringify(submissionData)]
             );
             await client.query('COMMIT');
